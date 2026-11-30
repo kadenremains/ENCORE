@@ -69,9 +69,17 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
 
   return (
     <div className="page">
-      <a className="back" href={routePath({ name: 'top', kind })}>
-        ← {KIND_LABEL[kind].many}
-      </a>
+      <div className="page-top">
+        <a className="back" href={routePath({ name: 'top', kind })}>
+          ← {KIND_LABEL[kind].many}
+        </a>
+        {kind === 'artist' && !scope && (
+          // their own settings: merging their plays into another name, their picture
+          <a className="back" href={routePath({ name: 'artistSettings', artist: name })}>
+            Artist settings →
+          </a>
+        )}
+      </div>
       <section className="entity-head grain">
         <div className="hero-art" aria-hidden>
           <EntityImg kind={kind} name={name} artist={artistName} />
@@ -90,12 +98,6 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
             {rank ? ` · No. ${String(rank).padStart(2, '0')} in ${label}` : ` · not played in ${label}`}
           </div>
           <h1 className="entity-name">{name}</h1>
-          {kind === 'artist' && !scope && (
-            // their own settings: merging their plays into another name, their picture
-            <a className="mini-btn entity-settings" href={routePath({ name: 'artistSettings', artist: name })}>
-              Artist settings
-            </a>
-          )}
           {kind !== 'artist' && (
             <div className="entity-by">
               by <a href={entityPath('artist', artistName, artistName)}>{artistName}</a>

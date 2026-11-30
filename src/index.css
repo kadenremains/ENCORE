@@ -4818,9 +4818,12 @@ kbd {
 }
 
 /* ---------------- an artist's settings ---------------- */
-.entity-settings {
-  display: inline-block;
-  margin-top: 8px;
+.page-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
 .merge-form {
   display: flex;
