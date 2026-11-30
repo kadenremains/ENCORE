@@ -19,6 +19,7 @@ import { useEditor } from './editor/editorStore';
 import { usePrefs } from './lib/prefs';
 import { applyAppSettings, getAppSettings } from './lib/appSettings';
 import { applyUpdate, startUpdateChecks, useUpdate } from './lib/updates';
+import { ArtistSettings } from './views/ArtistSettings';
 
 // loaded when first opened: Create and the wrapped editor (graphics renderer, image exporter) and Settings
 const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
@@ -130,6 +131,9 @@ function Main() {
       break;
     case 'entity':
       page = <EntityView key={`${route.kind}${route.artist}${route.title}`} kind={route.kind} artist={route.artist} title={route.title} />;
+      break;
+    case 'artistSettings':
+      page = <ArtistSettings key={route.artist} artist={route.artist} />;
       break;
     case 'history':
       page = <History view={route.view} />;

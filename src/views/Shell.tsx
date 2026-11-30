@@ -21,7 +21,7 @@ function ago(t: number | null) {
 
 const TABS: { label: string; short: string; route: Route; match: (r: Route) => boolean; icon: string }[] = [
   { label: 'Overview', short: 'Overview', route: { name: 'overview' }, match: (r) => r.name === 'overview', icon: '◐' },
-  { label: 'Artists', short: 'Charts', route: { name: 'top', kind: 'artist' }, match: (r) => (r.name === 'top' || r.name === 'entity') && r.kind === 'artist', icon: '≡' },
+  { label: 'Artists', short: 'Charts', route: { name: 'top', kind: 'artist' }, match: (r) => ((r.name === 'top' || r.name === 'entity') && r.kind === 'artist') || r.name === 'artistSettings', icon: '≡' },
   { label: 'Albums', short: 'Albums', route: { name: 'top', kind: 'album' }, match: (r) => (r.name === 'top' || r.name === 'entity') && r.kind === 'album', icon: '▣' },
   { label: 'Songs', short: 'Songs', route: { name: 'top', kind: 'track' }, match: (r) => (r.name === 'top' || r.name === 'entity') && r.kind === 'track', icon: '♪' },
   { label: 'History', short: 'History', route: { name: 'history', view: 'scrobbles' }, match: (r) => r.name === 'history', icon: '▤' },

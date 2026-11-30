@@ -13,6 +13,7 @@ import { getPrefs } from './lib/prefs';
 import { findBatches, tidyNames, type Garbled } from './lib/tidy';
 import { resetFriends } from './lib/friends';
 import { applyFixes, findMismatches, fineKey, fixesFor, type Fix, type Mismatch } from './lib/mismatches';
+import { artistMergeFix } from './lib/artistMerge';
 
 function loadJSON<T>(k: string, fallback: T): T {
   try {
@@ -77,6 +78,8 @@ interface AppState {
   mismatches: Mismatch[] | null;
   /** merge mismatches in Encore: [mismatch, index of the name to keep] */
   mergeMismatches: (list: [Mismatch, number][]) => Promise<void>;
+  /** count an artist's plays under another name (from the artist's settings); replaces an earlier merge of that artist */
+  mergeArtist: (from: string, to: string) => Promise<void>;
   /** undo merges (by mismatch id), or all of them */
   undoMerges: (ids: string[] | 'all') => Promise<void>;
   /** mark mismatches as fine, or bring every one back ('reset') */
@@ -518,6 +521,13 @@ export const useApp = create<AppState>((set, get) => ({
     const keep = (p.fixes ?? []).filter((f) => !ids.has(f.g));
     set({ mismatches: get().mismatches?.filter((m) => !ids.has(m.id)) ?? null }); // gone straight away; the rebuild confirms it
     await get().setAlbumPrefs({ ...p, fixes: [...keep, ...list.flatMap(([m, i]) => fixesFor(m, i))] });
+  },
+
+  mergeArtist: async (from, to) => {
+    const p = get().albumPrefs;
+    const fix = artistMergeFix(from, to);
+    const keep = (p.fixes ?? []).filter((f) => !(f.k === 'artist' && f.from === fix.from));
+    await get().setAlbumPrefs({ ...p, fixes: [...keep, fix] });
   },
 
   undoMerges: async (ids) => {

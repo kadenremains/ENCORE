@@ -13,6 +13,7 @@ import { PlaysList } from './History';
 import { VsFriends } from '../FriendBits';
 import { useApp } from '../../store';
 import { albumKey } from '../../lib/library';
+import { finalArtist, mergedAway } from '../../lib/artistMerge';
 
 export function EntityView({ kind, title, artist }: { kind: EntityKind; title: string; artist: string }) {
   const { lib, stats, prev, label, cmpLabel, range } = useRangeStats();
@@ -20,6 +21,7 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
   const [editImg, setEditImg] = useState(false);
   const idx = findEntity(lib, kind, title, artist);
   if (idx < 0 && kind === 'album' && !scope) return <HiddenSingleAlbum title={title} artist={artist} />;
+  if (idx < 0 && kind === 'artist' && !scope) return <MergedArtist name={title} />;
   if (idx < 0)
     return (
       <div className="page">
@@ -88,6 +90,12 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
             {rank ? ` · No. ${String(rank).padStart(2, '0')} in ${label}` : ` · not played in ${label}`}
           </div>
           <h1 className="entity-name">{name}</h1>
+          {kind === 'artist' && !scope && (
+            // their own settings: merging their plays into another name, their picture
+            <a className="mini-btn entity-settings" href={routePath({ name: 'artistSettings', artist: name })}>
+              Artist settings
+            </a>
+          )}
           {kind !== 'artist' && (
             <div className="entity-by">
               by <a href={entityPath('artist', artistName, artistName)}>{artistName}</a>
@@ -252,6 +260,41 @@ function CreditedAlbums({ artistIdx, name }: { artistIdx: number; name: string }
 }
 
 /** An old link to an album that's now hidden as a single. */
+/** An artist page for a name whose plays are counted as another artist now (merged), or that isn't there. */
+function MergedArtist({ name }: { name: string }) {
+  const fixes = useApp((s) => s.albumPrefs.fixes);
+  const lib = useApp((s) => s.lib);
+  const away = mergedAway(fixes, name.toLowerCase());
+  if (!away)
+    return (
+      <div className="page">
+        <p className="empty">Couldn't find “{name}” in your history.</p>
+        <a className="more" href={routePath({ name: 'top', kind: 'artist' })}>
+          Back to {KIND_LABEL.artist.many}
+        </a>
+      </div>
+    );
+  const end = finalArtist(fixes, away.from);
+  const endName = lib?.artists.find((a) => a.name.toLowerCase() === end)?.name ?? away.to;
+  return (
+    <div className="page">
+      <div className="empty">
+        <p>
+          {away.fn ?? name}’s plays are counted as <a href={entityPath('artist', endName, endName)}>{endName}</a>.
+        </p>
+        <div className="row gap" style={{ justifyContent: 'center' }}>
+          <a className="btn" href={entityPath('artist', endName, endName)}>
+            Open {endName}
+          </a>
+          <a className="btn" href={routePath({ name: 'artistSettings', artist: name })}>
+            Undo the merge
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function HiddenSingleAlbum({ title, artist }: { title: string; artist: string }) {
   const lib = useApp((s) => s.lib)!;
   const prefs = useApp((s) => s.albumPrefs);

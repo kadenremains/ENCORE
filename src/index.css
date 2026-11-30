@@ -4816,3 +4816,52 @@ kbd {
   color: var(--text);
   text-decoration: none;
 }
+
+/* ---------------- an artist's settings ---------------- */
+.entity-settings {
+  display: inline-block;
+  margin-top: 8px;
+}
+.merge-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 520px;
+}
+.merge-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.merge-match {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.merge-match:hover,
+.merge-match.on {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.merge-match > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.merge-form > .btn {
+  align-self: flex-start;
+}
+.merge-state,
+.artist-pic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
