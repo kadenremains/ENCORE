@@ -44,7 +44,7 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
     setY(50);
   };
 
-  /** A picture from the clipboard (pasted, or read with the button): used like an upload. */
+  /** A picture pasted into the link box: used like an upload. */
   const takePasted = async (f: Blob) => {
     try {
       await takeFile(f instanceof File ? f : new File([f], 'pasted', { type: f.type }));
@@ -68,23 +68,6 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
       return null;
     }
   };
-
-  /**
-   * The "Paste picture" button: iPhones don't always offer Paste in a text box when the clipboard
-   * holds only a picture, but they do show their own Paste bubble for this.
-   */
-  const pasteFromClipboard = async () => {
-    try {
-      for (const item of await navigator.clipboard.read()) {
-        const type = item.types.find((t) => t.startsWith('image/'));
-        if (type) return void (await takePasted(await item.getType(type)));
-      }
-      setLinkNote({ text: 'There’s no picture on your clipboard. Copy one first (or paste a link into the box).', bad: true });
-    } catch {
-      setLinkNote({ text: 'Couldn’t read the clipboard here. Paste into the box instead, or upload the picture.', bad: true });
-    }
-  };
-  const canReadClipboard = typeof navigator !== 'undefined' && !!navigator.clipboard && 'read' in navigator.clipboard;
 
   // drag on the preview to move the focal point
   const dragRef = useRef<{ sx: number; sy: number; x: number; y: number } | null>(null);
@@ -173,7 +156,7 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
               />
             </div>
             <Field label="…or paste a picture, or its link">
-              <div className="row gap wrap">
+              <div className="row gap">
                 <input
                   className="text-input"
                   value={url}
@@ -222,11 +205,6 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
                 >
                   {fetching ? '…' : 'Use'}
                 </button>
-                {canReadClipboard && (
-                  <button className="btn" type="button" onClick={() => void pasteFromClipboard()}>
-                    Paste picture
-                  </button>
-                )}
               </div>
             </Field>
             {linkNote && <p className={`small ${linkNote.bad ? 'warn-text' : 'muted'}`}>{linkNote.text}</p>}
