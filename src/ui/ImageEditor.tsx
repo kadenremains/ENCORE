@@ -44,6 +44,48 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
     setY(50);
   };
 
+  /** A picture from the clipboard (pasted, or read with the button): used like an upload. */
+  const takePasted = async (f: Blob) => {
+    try {
+      await takeFile(f instanceof File ? f : new File([f], 'pasted', { type: f.type }));
+      setUrl('');
+      setLinkNote({ text: 'Pasted picture.' });
+    } catch {
+      setLinkNote({ text: "That picture couldn't be read. Try saving it and uploading it instead.", bad: true });
+    }
+  };
+
+  /** The clipboard as a picture: an image itself, or a picture written out as a data: link. */
+  const pastedImage = (data: DataTransfer): Blob | null => {
+    const file = [...data.files].find((f) => f.type.startsWith('image/')) ?? [...data.items].find((i) => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
+    if (file) return file;
+    const text = data.getData('text').trim();
+    const m = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(text);
+    if (!m) return null;
+    try {
+      return new Blob([Uint8Array.from(atob(m[2].replace(/\s/g, '')), (c) => c.charCodeAt(0))], { type: m[1] });
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * The "Paste picture" button: iPhones don't always offer Paste in a text box when the clipboard
+   * holds only a picture, but they do show their own Paste bubble for this.
+   */
+  const pasteFromClipboard = async () => {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((t) => t.startsWith('image/'));
+        if (type) return void (await takePasted(await item.getType(type)));
+      }
+      setLinkNote({ text: 'There’s no picture on your clipboard. Copy one first (or paste a link into the box).', bad: true });
+    } catch {
+      setLinkNote({ text: 'Couldn’t read the clipboard here. Paste into the box instead, or upload the picture.', bad: true });
+    }
+  };
+  const canReadClipboard = typeof navigator !== 'undefined' && !!navigator.clipboard && 'read' in navigator.clipboard;
+
   // drag on the preview to move the focal point
   const dragRef = useRef<{ sx: number; sy: number; x: number; y: number } | null>(null);
 
@@ -130,9 +172,21 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
                 }}
               />
             </div>
-            <Field label="…or paste an image URL">
-              <div className="row gap">
-                <input className="text-input" value={url} placeholder="https://…" onChange={(e) => setUrl(e.target.value)} />
+            <Field label="…or paste a picture, or its link">
+              <div className="row gap wrap">
+                <input
+                  className="text-input"
+                  value={url}
+                  placeholder="Paste a picture or https://…"
+                  onChange={(e) => setUrl(e.target.value)}
+                  onPaste={(e) => {
+                    // a copied picture (not a link): use it like an upload
+                    const pic = pastedImage(e.clipboardData);
+                    if (!pic) return;
+                    e.preventDefault();
+                    void takePasted(pic);
+                  }}
+                />
                 <button
                   className="btn"
                   disabled={!url || fetching}
@@ -168,6 +222,11 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
                 >
                   {fetching ? '…' : 'Use'}
                 </button>
+                {canReadClipboard && (
+                  <button className="btn" type="button" onClick={() => void pasteFromClipboard()}>
+                    Paste picture
+                  </button>
+                )}
               </div>
             </Field>
             {linkNote && <p className={`small ${linkNote.bad ? 'warn-text' : 'muted'}`}>{linkNote.text}</p>}
