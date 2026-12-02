@@ -4868,3 +4868,100 @@ kbd {
   align-items: center;
   gap: 12px;
 }
+
+/* ---------------- Clean up → Rules ---------------- */
+.rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.rule {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  gap: 4px 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.rule.on {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.rule input[type='checkbox'] {
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.rule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rule-body b {
+  font-weight: 500;
+}
+.rule code,
+.rule-new code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  background: var(--panel-3);
+  padding: 0 4px;
+  border-radius: 2px;
+}
+.rule-examples {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rule-new {
+  margin-bottom: 12px;
+}
+.rule-new summary {
+  cursor: pointer;
+  color: var(--soft);
+  font-size: 13px;
+  padding: 6px 0;
+}
+.rule-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  max-width: 560px;
+}
+.rule-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+}
+.rule-form > .btn {
+  align-self: flex-start;
+}
+.rule-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--warn);
+  background: var(--panel-2);
+}
+.text-input.mono {
+  font-family: var(--mono);
+}
+.rule-copied {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .rule-grid {
+    grid-template-columns: 1fr;
+  }
+}

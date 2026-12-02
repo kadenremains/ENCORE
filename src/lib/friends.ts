@@ -7,6 +7,7 @@ import { applyFixes, type Fix } from './mismatches';
 import { tidyNames } from './tidy';
 import { bumpSettings } from './changes';
 import type { StoredScrobble, UserInfo } from './types';
+import { applyRules, type Rule } from './rules';
 
 /**
  * Friends and anyone you look up. Last.fm profiles are public, so nothing is asked of them: their
@@ -369,18 +370,18 @@ export async function removeHistory(name: string) {
   libs.delete(u);
 }
 
-/** Their downloaded history as a library, with your Clean up merges applied so names line up. */
+/** Their downloaded history as a library, with your rename rules and Clean up merges applied so names line up. */
 const libs = new Map<string, { fixes: string; lib: Library }>();
-export async function friendLibrary(name: string, fixes: Fix[] | undefined): Promise<Library | null> {
+export async function friendLibrary(name: string, fixes: Fix[] | undefined, rules?: Rule[]): Promise<Library | null> {
   const u = name.toLowerCase();
-  const sig = JSON.stringify(fixes ?? []);
+  const sig = JSON.stringify([fixes ?? [], rules ?? []]);
   const hit = libs.get(u);
   if (hit && hit.fixes === sig) return hit.lib;
   const chunks = await db.friendMonths.where('u').equals(u).toArray();
   if (!chunks.length) return null;
   const rows: StoredScrobble[] = [];
   for (const c of chunks.sort((a, b) => a.k - b.k)) unpack(c, rows);
-  const lib = buildLibrary(applyFixes(tidyNames(rows), fixes), {});
+  const lib = buildLibrary(applyRules(applyFixes(applyRules(tidyNames(rows), rules), fixes), rules), {});
   libs.set(u, { fixes: sig, lib });
   return lib;
 }

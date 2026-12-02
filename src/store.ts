@@ -14,6 +14,7 @@ import { findBatches, tidyNames, type Garbled } from './lib/tidy';
 import { resetFriends } from './lib/friends';
 import { applyFixes, findMismatches, fineKey, fixesFor, type Fix, type Mismatch } from './lib/mismatches';
 import { artistMergeFix } from './lib/artistMerge';
+import { applyRules, sanitizeRules, type Rule } from './lib/rules';
 
 function loadJSON<T>(k: string, fallback: T): T {
   try {
@@ -78,6 +79,8 @@ interface AppState {
   mismatches: Mismatch[] | null;
   /** merge mismatches in Encore: [mismatch, index of the name to keep] */
   mergeMismatches: (list: [Mismatch, number][]) => Promise<void>;
+  /** replace the rename rules (Clean up → Rules) */
+  setRules: (rules: Rule[]) => Promise<void>;
   /** count an artist's plays under another name (from the artist's settings); replaces an earlier merge of that artist */
   mergeArtist: (from: string, to: string) => Promise<void>;
   /** undo merges (by mismatch id), or all of them */
@@ -151,6 +154,8 @@ export interface AlbumPrefs {
   keep: string[];
   fixes?: Fix[];
   fine?: string[];
+  /** rename rules (Clean up → Rules): find-and-replace on names, before merges */
+  rules?: Rule[];
 }
 
 const isFix = (f: unknown): f is Fix => {
@@ -166,6 +171,7 @@ export function sanitizeAlbumPrefs(v: unknown): AlbumPrefs | null {
     keep: x.keep.filter((k) => typeof k === 'string'),
     fixes: Array.isArray(x.fixes) ? x.fixes.filter(isFix) : [],
     fine: Array.isArray(x.fine) ? x.fine.filter((k) => typeof k === 'string') : [],
+    rules: sanitizeRules(x.rules),
   };
 }
 
@@ -176,7 +182,7 @@ export function loadAlbumPrefs(): AlbumPrefs {
   } catch {
     /* default */
   }
-  return { hideSingles: true, keep: [], fixes: [], fine: [] };
+  return { hideSingles: true, keep: [], fixes: [], fine: [], rules: [] };
 }
 
 /**
@@ -206,11 +212,14 @@ async function loadLibraryFromDb(rowsInMemory?: StoredScrobble[]): Promise<Libra
   const prefs = loadAlbumPrefs();
   const counts: Record<string, number> = {};
   for (const [k, [n]] of Object.entries(trackCounts ?? {})) counts[k] = n;
-  // tidy, then your merges from Clean up; the stored history stays exactly as Last.fm has it
+  // tidy, then your rename rules, then your merges from Clean up; the stored history stays exactly
+  // as Last.fm has it
   rows.sort((a, b) => a.ts - b.ts);
   const garbled: Garbled[] = [];
-  const { rows: listened, batches } = findBatches(tidyNames(rows, garbled), getPrefs().skipBatches);
-  const fixed = applyFixes(listened, prefs.fixes);
+  const { rows: listened, batches } = findBatches(applyRules(tidyNames(rows, garbled), prefs.rules), getPrefs().skipBatches);
+  // rules again after the merges: a merge made before a rule existed can land on a name the rule
+  // changes ("Bleh - Single"), and the rule should still have the last word
+  const fixed = applyRules(applyFixes(listened, prefs.fixes), prefs.rules);
   const lib = buildLibrary(fixed, { albumArtists, albumTrackCounts: counts, hideSingles: prefs.hideSingles, keepAlbums: new Set(prefs.keep) });
   lib.batches = batches;
   lib.garbled = garbled.reverse(); // newest first
@@ -521,6 +530,10 @@ export const useApp = create<AppState>((set, get) => ({
     const keep = (p.fixes ?? []).filter((f) => !ids.has(f.g));
     set({ mismatches: get().mismatches?.filter((m) => !ids.has(m.id)) ?? null }); // gone straight away; the rebuild confirms it
     await get().setAlbumPrefs({ ...p, fixes: [...keep, ...list.flatMap(([m, i]) => fixesFor(m, i))] });
+  },
+
+  setRules: async (rules) => {
+    await get().setAlbumPrefs({ ...get().albumPrefs, rules });
   },
 
   mergeArtist: async (from, to) => {

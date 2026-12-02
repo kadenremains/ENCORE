@@ -24,6 +24,7 @@ export function FriendAvatar({ f, size = 30 }: { f: { name: string; image?: stri
 export function VsFriends({ kind, name, artist, mine }: { kind: EntityKind; name: string; artist: string; mine: number }) {
   const list = useFriends((s) => s.list);
   const fixes = useApp((s) => s.albumPrefs.fixes);
+  const rules = useApp((s) => s.albumPrefs.rules);
   const [rows, setRows] = useState<{ f: Friend; plays: number }[]>([]);
   useEffect(() => {
     let live = true;
@@ -31,7 +32,7 @@ export function VsFriends({ kind, name, artist, mine }: { kind: EntityKind; name
       const out: { f: Friend; plays: number }[] = [];
       for (const f of list.slice(0, 5)) {
         if (await historyState(f.name)) {
-          const lib = await friendLibrary(f.name, fixes);
+          const lib = await friendLibrary(f.name, fixes, rules);
           if (!lib) continue;
           const idx = findEntity(lib, kind, name, artist);
           let plays = 0;
@@ -52,7 +53,7 @@ export function VsFriends({ kind, name, artist, mine }: { kind: EntityKind; name
     return () => {
       live = false;
     };
-  }, [list, fixes, kind, name, artist]);
+  }, [list, fixes, rules, kind, name, artist]);
   if (!rows.length) return null;
   return (
     <div className="vs-friends">

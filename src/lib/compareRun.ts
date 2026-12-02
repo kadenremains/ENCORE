@@ -27,7 +27,7 @@ export async function runComparison(name: string, spec: RangeSpec): Promise<Comp
   const myName = user?.name ?? username;
   let result: ComparisonResult;
   const hist = await historyState(info.name);
-  const theirLib = hist ? await friendLibrary(info.name, albumPrefs.fixes) : null;
+  const theirLib = hist ? await friendLibrary(info.name, albumPrefs.fixes, albumPrefs.rules) : null;
   if (theirLib) {
     const me = sideFromLibrary(lib, range, myName, user?.image);
     // your "skip breaks" applies to your side only

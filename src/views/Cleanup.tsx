@@ -6,6 +6,7 @@ import { entityPath, routePath } from '../router';
 import { KIND_LABEL, TAG_LABEL, isObviousSingle, lastfmLibraryUrl, matchesSearch, mismatchesFor, openMismatches, type Fix, type Mismatch, type MismatchKind, type Variant } from '../lib/mismatches';
 import type { EntityKind } from '../lib/types';
 import { nameDiff, type NameDiff } from '../lib/nameDiff';
+import { RulesGroup } from './Rules';
 
 const yearSpan = (v: Variant) => {
   const a = new Date(v.first * 1000).getFullYear();
@@ -121,6 +122,7 @@ export function CleanupTab({ q: initialQ }: { q?: string }) {
         )}
       </section>
 
+      <RulesGroup />
       <Merged fixes={albumPrefs.fixes ?? []} busy={busy} onUndo={(ids) => void run(() => undoMerges(ids))} />
 
       {!demo && (

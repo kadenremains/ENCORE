@@ -11,6 +11,7 @@ import type { Library } from '../lib/library';
 export function useFriendHistory(name: string, auto: boolean) {
   const apiKey = useApp((s) => s.apiKey);
   const fixes = useApp((s) => s.albumPrefs.fixes);
+  const rules = useApp((s) => s.albumPrefs.rules);
   const running = useDownloads((s) => s.running[name.toLowerCase()]);
   const [hist, setHist] = useState<HistoryState | null | undefined>(undefined);
   const [lib, setLib] = useState<Library | null>(null);
@@ -42,11 +43,11 @@ export function useFriendHistory(name: string, auto: boolean) {
   useEffect(() => {
     if (!hist) return;
     let live = true;
-    void friendLibrary(name, fixes).then((l) => live && setLib(l));
+    void friendLibrary(name, fixes, rules).then((l) => live && setLib(l));
     return () => {
       live = false;
     };
-  }, [hist, name, fixes]);
+  }, [hist, name, fixes, rules]);
 
   return {
     hist,
