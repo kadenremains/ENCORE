@@ -6,7 +6,7 @@ import { entityPath, routePath } from '../router';
 import { KIND_LABEL, TAG_LABEL, isObviousSingle, lastfmLibraryUrl, matchesSearch, mismatchesFor, openMismatches, type Fix, type Mismatch, type MismatchKind, type Variant } from '../lib/mismatches';
 import type { EntityKind } from '../lib/types';
 import { nameDiff, type NameDiff } from '../lib/nameDiff';
-import { findArtistInSong } from '../lib/artistInSong';
+import { findArtistInSong, songsWithPlays, type ArtistInSong } from '../lib/artistInSong';
 
 const yearSpan = (v: Variant) => {
   const a = new Date(v.first * 1000).getFullYear();
@@ -192,10 +192,11 @@ function GarbledGroup({ lastfmUser }: { lastfmUser: string }) {
   );
 }
 
-/** Songs named "Artist - Song" (YouTube-style scrobbles): pointed out to fix on Last.fm, nothing changed here. */
+/** Songs named "Artist - Song" (YouTube-style scrobbles): put right in Encore (onto a song you have, or names you type), or fix on Last.fm. */
 function ArtistInSongGroup({ lastfmUser, needle }: { lastfmUser: string; needle: string }) {
   const lib = useApp((s) => s.lib);
   const found = useMemo(() => (lib ? findArtistInSong(lib) : []), [lib]);
+  const songs = useMemo(() => (lib ? songsWithPlays(lib) : []), [lib]);
   const [limit, setLimit] = useState(10);
   if (!found.length) return null;
   const list = needle ? found.filter((f) => `${f.artist} ${f.song}`.toLowerCase().includes(needle)) : found;
@@ -206,36 +207,14 @@ function ArtistInSongGroup({ lastfmUser, needle }: { lastfmUser: string; needle:
         <div className="panel-box-right muted small">{plural(found.length, 'song')}</div>
       </div>
       <p className="muted small settings-desc">
-        Songs scrobbled as “Artist - Song”, usually from YouTube, so they count as a different song (and sometimes a different artist). Encore leaves them as they are; fix them on Last.fm{lastfmUser ? ' (Last.fm ↗ opens each one)' : ''}, then “Check for Last.fm edits” clears them from this list.
+        Songs scrobbled as “Artist - Song”, usually from YouTube, so they count as a different song (and often a different artist). Put each one right in Encore: onto the song it really is, or names you type. Only Encore changes (undo any time in Merged in Encore below){lastfmUser ? ', or fix it on Last.fm' : ''}.
       </p>
       {!list.length ? (
         <p className="empty">Nothing here matches “{needle}”.</p>
       ) : (
-        <ol className="garbled-list">
+        <ol className="ais-list">
           {list.slice(0, limit).map((f) => (
-            <li key={`${f.artist}|${f.song}`}>
-              <div className="garbled-main small">
-                <div>
-                  <span className="muted">Song </span>
-                  <a href={entityPath('track', f.song, f.artist)}>{f.song}</a>
-                </div>
-                <div>
-                  <span className="muted">Artist </span>
-                  {f.artist}
-                </div>
-                <div>
-                  <span className="muted">Probably </span>
-                  <b>{f.guess.song}</b> by <b>{f.guess.artist}</b>
-                  {f.guess.tag && <span className="muted"> (without “{f.guess.tag}”)</span>}
-                </div>
-                <div className="muted">{plural(f.plays, 'play')}</div>
-              </div>
-              {lastfmUser && (
-                <a className="btn small ghost" href={lastfmLibraryUrl(lastfmUser, f.lastfm.artist, undefined, f.lastfm.song)} target="_blank" rel="noreferrer">
-                  Last.fm ↗
-                </a>
-              )}
-            </li>
+            <ArtistInSongRow key={`${f.artist}|${f.song}`} f={f} songs={songs} lastfmUser={lastfmUser} />
           ))}
         </ol>
       )}
@@ -245,6 +224,116 @@ function ArtistInSongGroup({ lastfmUser, needle }: { lastfmUser: string; needle:
         </button>
       )}
     </section>
+  );
+}
+
+type SongPlays = { artist: string; song: string; plays: number };
+const sameSong = (s: SongPlays, artist: string, song: string) => s.artist.toLowerCase() === artist.trim().toLowerCase() && s.song.toLowerCase() === song.trim().toLowerCase();
+
+function ArtistInSongRow({ f, songs, lastfmUser }: { f: ArtistInSong; songs: SongPlays[]; lastfmUser: string }) {
+  const moveSong = useApp((s) => s.moveSong);
+  const [editing, setEditing] = useState(false);
+  const [artist, setArtist] = useState(f.guess.artist);
+  const [song, setSong] = useState(f.guess.song);
+  const [busy, setBusy] = useState(false);
+  // the song it probably is, if it's already in your library (use its spelling)
+  const have = songs.find((s) => sameSong(s, f.guess.artist, f.guess.song) && !sameSong(s, f.artist, f.song));
+  const go = async (toArtist: string, toSong: string) => {
+    setBusy(true);
+    try {
+      await moveSong(f.artist, f.song, toArtist, toSong);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // songs you have that match what's typed (the song name), for picking instead of typing
+  const q = song.trim().toLowerCase();
+  const picks = editing && q.length >= 2 ? songs.filter((s) => s.song.toLowerCase().includes(q) && !sameSong(s, f.artist, f.song)).slice(0, 5) : [];
+  const typedHave = songs.find((s) => sameSong(s, artist, song));
+  const problem = !artist.trim() || !song.trim() ? 'Type an artist and a song.' : sameSong({ artist: f.artist, song: f.song, plays: 0 }, artist, song) ? 'That’s how it’s scrobbled now.' : '';
+
+  return (
+    <li className="ais-row">
+      <div className="garbled-main small">
+        <div>
+          <span className="muted">Song </span>
+          <a href={entityPath('track', f.song, f.artist)}>{f.song}</a>
+        </div>
+        <div>
+          <span className="muted">Artist </span>
+          {f.artist} <span className="muted">· {plural(f.plays, 'play')}</span>
+        </div>
+        <div>
+          <span className="muted">Probably </span>
+          <b>{f.guess.song}</b> by <b>{f.guess.artist}</b>
+          {f.guess.tag && <span className="muted"> (without “{f.guess.tag}”)</span>}
+          {have && <span className="muted"> · in your library, {plural(have.plays, 'play')}</span>}
+        </div>
+      </div>
+      {!editing ? (
+        <div className="ais-actions">
+          <button className="btn small primary" disabled={busy} onClick={() => void go(have?.artist ?? f.guess.artist, have?.song ?? f.guess.song)}>
+            {have ? 'Merge into it' : 'Use this'}
+          </button>
+          <button className="btn small" disabled={busy} onClick={() => setEditing(true)}>
+            Edit…
+          </button>
+          {lastfmUser && (
+            <a className="mini-btn ais-lfm" href={lastfmLibraryUrl(lastfmUser, f.lastfm.artist, undefined, f.lastfm.song)} target="_blank" rel="noreferrer">
+              Last.fm ↗
+            </a>
+          )}
+        </div>
+      ) : (
+        <form
+          className="ais-edit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!problem && !busy) void go(typedHave?.artist ?? artist, typedHave?.song ?? song);
+          }}
+        >
+          <label className="field-label" htmlFor={`ais-a-${f.artist}-${f.song}`}>
+            Artist
+          </label>
+          <input id={`ais-a-${f.artist}-${f.song}`} className="text-input ais-artist" value={artist} onChange={(e) => setArtist(e.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={300} />
+          <label className="field-label" htmlFor={`ais-s-${f.artist}-${f.song}`}>
+            Song
+          </label>
+          <input id={`ais-s-${f.artist}-${f.song}`} className="text-input ais-song" value={song} onChange={(e) => setSong(e.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={300} />
+          {!!picks.length && (
+            <div className="merge-suggest ais-picks" role="list" aria-label="Songs in your library">
+              <span className="muted small">In your library</span>
+              {picks.map((s) => (
+                <button
+                  type="button"
+                  role="listitem"
+                  key={`${s.artist}|${s.song}`}
+                  className={`merge-match ${typedHave === s ? 'on' : ''}`}
+                  onClick={() => {
+                    setArtist(s.artist);
+                    setSong(s.song);
+                  }}
+                >
+                  <span>
+                    {s.song} <span className="muted">· {s.artist}</span>
+                  </span>
+                  <span className="muted small">{plural(s.plays, 'play')}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <p className={`small ${problem ? 'error' : 'muted'}`}>{problem || (typedHave ? `Joins ${typedHave.song} by ${typedHave.artist} (${plural(typedHave.plays, 'play')}).` : `A new song in your library: ${song.trim()} by ${artist.trim()}.`)}</p>
+          <div className="row gap">
+            <button type="submit" className="btn small primary" disabled={!!problem || busy}>
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+            <button type="button" className="btn small" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </li>
   );
 }
 
@@ -423,9 +512,10 @@ function Merged({ fixes, busy, onUndo }: { fixes: Fix[]; busy: boolean; onUndo: 
                     </span>
                   ))}{' '}
                   → <b>{f.to}</b>
+                  {f.k === 'song' && f.ta && <> by <b>{f.ta}</b></>}
                 </span>
                 <span className="muted small">
-                  {KIND_LABEL[kind] ?? 'Merge'}
+                  {f.k === 'song' ? 'Artist in the song name' : (KIND_LABEL[kind] ?? 'Merge')}
                   {f.n ? ` · ${f.n}` : ''}
                 </span>
               </span>

@@ -1,4 +1,5 @@
 import type { Library } from './library';
+import type { Fix } from './mismatches';
 
 /** A song whose name starts with an artist ("Drake - God's Plan (Official Video)"), as YouTube scrobbles often do. */
 export interface ArtistInSong {
@@ -63,4 +64,29 @@ export function findArtistInSong(lib: Library): ArtistInSong[] {
     });
   });
   return out.sort((a, b) => b.plays - a.plays || b.last - a.last);
+}
+
+/** Group id for a song's move (undo works per song). */
+export const songMoveId = (artist: string, song: string) => `artist-in-song:${artist.toLowerCase()}\u0000${song.toLowerCase()}`;
+
+/** Counting one song (by its artist) as another artist and song, as a Clean up-style fix that can be undone. */
+export const songMoveFix = (artist: string, song: string, toArtist: string, toSong: string): Fix => ({
+  k: 'song',
+  a: artist.toLowerCase(),
+  from: song.toLowerCase(),
+  ta: toArtist.trim(),
+  to: toSong.trim(),
+  g: songMoveId(artist, song),
+  at: Date.now(),
+  n: `was “${song}” by ${artist}`,
+  fn: song,
+});
+
+/** Your songs with their plays, for "is this one already in Encore?" and suggestions. */
+export function songsWithPlays(lib: Library): { artist: string; song: string; plays: number }[] {
+  const plays = new Int32Array(lib.tracks.length);
+  for (let i = 0; i < lib.n; i++) plays[lib.track[i]]++;
+  const out: { artist: string; song: string; plays: number }[] = [];
+  lib.tracks.forEach((t, i) => plays[i] && out.push({ artist: lib.artists[t.artist].name, song: t.name, plays: plays[i] }));
+  return out.sort((a, b) => b.plays - a.plays);
 }

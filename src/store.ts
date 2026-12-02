@@ -14,6 +14,7 @@ import { findBatches, tidyNames, type Garbled } from './lib/tidy';
 import { resetFriends } from './lib/friends';
 import { applyFixes, findMismatches, fineKey, fixesFor, type Fix, type Mismatch } from './lib/mismatches';
 import { artistMergeFix } from './lib/artistMerge';
+import { songMoveFix } from './lib/artistInSong';
 import { applyRules, applyRulesAfterMerges, sanitizeRules, type Rule } from './lib/rules';
 
 function loadJSON<T>(k: string, fallback: T): T {
@@ -85,6 +86,8 @@ interface AppState {
   mergeArtist: (from: string, to: string) => Promise<void>;
   /** undo merges (by mismatch id), or all of them */
   undoMerges: (ids: string[] | 'all') => Promise<void>;
+  /** count one song's plays as another artist and song (Clean up's "Artist in the song name"); replaces an earlier move of it */
+  moveSong: (artist: string, song: string, toArtist: string, toSong: string) => Promise<void>;
   /** mark mismatches as fine, or bring every one back ('reset') */
   markFine: (list: Mismatch[] | 'reset') => Promise<void>;
   reloadLibrary: () => Promise<void>;
@@ -160,7 +163,15 @@ export interface AlbumPrefs {
 
 const isFix = (f: unknown): f is Fix => {
   const x = f as Fix;
-  return !!x && typeof x === 'object' && ['artist', 'album', 'track', 'song-album'].includes(x.k) && typeof x.from === 'string' && typeof x.to === 'string' && typeof x.g === 'string';
+  return (
+    !!x &&
+    typeof x === 'object' &&
+    ['artist', 'album', 'track', 'song-album', 'song'].includes(x.k) &&
+    typeof x.from === 'string' &&
+    typeof x.to === 'string' &&
+    typeof x.g === 'string' &&
+    (x.k !== 'song' || (typeof x.a === 'string' && typeof x.ta === 'string' && !!x.ta.trim() && !!x.to.trim()))
+  );
 };
 
 export function sanitizeAlbumPrefs(v: unknown): AlbumPrefs | null {
@@ -540,6 +551,13 @@ export const useApp = create<AppState>((set, get) => ({
     const p = get().albumPrefs;
     const fix = artistMergeFix(from, to);
     const keep = (p.fixes ?? []).filter((f) => !(f.k === 'artist' && f.from === fix.from));
+    await get().setAlbumPrefs({ ...p, fixes: [...keep, fix] });
+  },
+
+  moveSong: async (artist, song, toArtist, toSong) => {
+    const p = get().albumPrefs;
+    const fix = songMoveFix(artist, song, toArtist, toSong);
+    const keep = (p.fixes ?? []).filter((f) => f.g !== fix.g);
     await get().setAlbumPrefs({ ...p, fixes: [...keep, fix] });
   },
 

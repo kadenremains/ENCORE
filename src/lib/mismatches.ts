@@ -66,14 +66,17 @@ export interface Mismatch {
 
 /** A merge you made in Encore: scrobbles matching `from` are counted as `to`. */
 export interface Fix {
-  k: 'artist' | 'album' | 'track' | 'song-album';
-  /** song artist, lowercase (album / track / song-album) */
+  /** song: a song moved to another artist and name ("Yhapojj - Tummy Ache" by a channel → "Tummy Ache" by Yhapojj) */
+  k: 'artist' | 'album' | 'track' | 'song-album' | 'song';
+  /** song artist, lowercase (album / track / song-album / song) */
   a?: string;
   /** song, lowercase (song-album) */
   t?: string;
   /** lowercase name being replaced ('' = no album, for song-album) */
   from: string;
   to: string;
+  /** song: the artist it moves to, as you spelled it */
+  ta?: string;
   /** the mismatch it came from (undo works per mismatch) */
   g: string;
   at: number;
@@ -168,8 +171,10 @@ export function applyFixes(rows: StoredScrobble[], fixes: Fix[] | undefined): St
   const track = new Map<string, string>();
   const album = new Map<string, string>();
   const songAlbum = new Map<string, string>();
+  const moved = new Map<string, Fix>();
   for (const f of fixes) {
-    if (f.k === 'artist') artist.set(f.from, f.to);
+    if (f.k === 'song') moved.set(`${f.a}\0${f.from}`, f);
+    else if (f.k === 'artist') artist.set(f.from, f.to);
     else if (f.k === 'track') track.set(`${f.a}\0${f.from}`, f.to);
     else if (f.k === 'album') album.set(`${f.a}\0${f.from}`, f.to);
     else songAlbum.set(`${f.a}\0${f.t}\0${f.from}`, f.to);
@@ -190,6 +195,12 @@ export function applyFixes(rows: StoredScrobble[], fixes: Fix[] | undefined): St
     let ar = r.ar;
     let tr = r.tr;
     let al = r.al;
+    // a moved song first, so the other merges then apply to where it landed
+    const mv = moved.size ? moved.get(`${ar.toLowerCase()}\0${tr.toLowerCase()}`) : undefined;
+    if (mv) {
+      ar = mv.ta ?? ar;
+      tr = mv.to;
+    }
     if (artist.size) ar = follow(artist, ar.toLowerCase(), (x) => x.toLowerCase()) ?? ar;
     const a = ar.toLowerCase();
     if (track.size) tr = follow(track, `${a}\0${tr.toLowerCase()}`, (x) => `${a}\0${x.toLowerCase()}`) ?? tr;
