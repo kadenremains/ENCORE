@@ -24,6 +24,8 @@ import { ColorInput, Field, NumberInput, RangePicker, Section, Segmented, Select
 import { blockRange, imageBlockEntity, TOKENS, defaultStatLabel, type RenderCtx } from '../render/blocks';
 import { slideTheme, backgroundCss, bgPlacement, useBackgroundSrc } from '../render/SlideCanvas';
 import { reportBroken } from '../lib/images';
+import { getStats } from '../lib/library';
+import { resolveRange } from '../lib/range';
 import { ImageEditor, type EntityRef } from '../ui/ImageEditor';
 import { MyPictureControls } from '../ui/MyPicture';
 import { EntityImg } from '../render/primitives';
@@ -314,7 +316,7 @@ function TopListSection({ b, set, project }: { b: TopListBlock; set: SetFn; proj
         <Field label="Start at rank" hint="e.g. 2 to skip your #1 when it's shown elsewhere">
           <Slider value={b.offset + 1} min={1} max={50} onChange={(v) => set({ offset: v - 1 }, `${b.id}:offset`)} />
         </Field>
-        <HideArtists block={b} project={project} set={set} />
+        <HideArtists project={project} block={b} />
       </Section>
       <Section title="Layout">
         <div className="layout-grid">
@@ -423,7 +425,7 @@ function LeaderboardSection({ b, set, project }: { b: LeaderboardBlock; set: Set
           />
         </Field>
         {b.compare === 'custom' && <RangePicker value={b.compareRange ?? { preset: 'last-year' }} onChange={(r) => set({ compareRange: r })} />}
-        <HideArtists block={b} project={project} set={set} />
+        <HideArtists project={project} block={b} />
       </Section>
       <Section title="Style">
         <Field label="Item size">
@@ -673,28 +675,28 @@ function ShapeSection({ b, set }: { b: ShapeBlock; set: SetFn }) {
   );
 }
 
-/** Pick artists to leave out of a top list / leaderboard; everyone below them moves up. */
-function HideArtists({ block, project, set }: { block: TopListBlock | LeaderboardBlock; project: Project; set: SetFn }) {
+/** Artists hidden from the whole wrapped: lists, pictures, #1s and highlights. Everyone below them moves up. */
+function HideArtists({ project, block }: { project: Project; block?: Block }) {
   const lib = useApp((s) => s.lib);
-  const username = useApp((s) => s.username);
-  const slideIdx = useEditor((s) => s.slideIdx);
-  const hidden = block.hideArtists ?? [];
+  const update = useEditor((s) => s.update);
+  const hidden = project.hideArtists ?? [];
+  const setHidden = (next: string[]) => update((p) => void (p.hideArtists = next.length ? next : undefined));
   let options: { value: string; label: string }[] = [];
   if (lib) {
-    const ctx: RenderCtx = { lib, project, theme: slideTheme(project, project.slides[slideIdx]), username };
-    const { stats } = blockRange(ctx, block);
+    // list artists in the block's own range (or the wrapped's), before hiding, so ranks match what you know
+    const range = resolveRange(block?.range ?? project.range);
     const taken = new Set(hidden.map((a) => a.toLowerCase()));
-    options = stats
+    options = getStats(lib, range)
       .top('artist', 60)
       .filter((a) => !taken.has(a.name.toLowerCase()))
       .map((a) => ({ value: a.name, label: `#${a.rank}  ${a.name}` }));
   }
   return (
-    <Field label="Hide artists" hint={block.entity === 'artist' ? 'Left out of this list; everyone below moves up' : 'Their albums/songs are left out; the rest move up'}>
+    <Field label="Hide artists" hint="For the whole wrapped: they're left out of every list, picture and #1 (with their albums and songs), and everyone below moves up">
       {hidden.length > 0 && (
         <div className="row gap wrap" style={{ marginBottom: 6 }}>
           {hidden.map((a) => (
-            <button key={a} className="chip" title={`Show ${a} again`} onClick={() => set({ hideArtists: hidden.filter((x) => x !== a) })}>
+            <button key={a} className="chip" title={`Show ${a} again`} onClick={() => setHidden(hidden.filter((x) => x !== a))}>
               {a} ✕
             </button>
           ))}
@@ -703,7 +705,7 @@ function HideArtists({ block, project, set }: { block: TopListBlock | Leaderboar
       <Select
         value=""
         options={[{ value: '', label: options.length ? 'Add an artist to hide…' : 'No artists in this range' }, ...options]}
-        onChange={(v) => v && set({ hideArtists: [...hidden, v] })}
+        onChange={(v) => v && setHidden([...hidden, v])}
       />
     </Field>
   );
@@ -719,8 +721,8 @@ function BlockImages({ block, project, kind }: { block: Block; project: Project;
   const ctx: RenderCtx = { lib, project, theme: slideTheme(project, project.slides[slideIdx]), username };
   const { stats } = blockRange(ctx, block);
   let items: { kind: EntityKind; name: string; artist: string; rank: number }[] = [];
-  if (block.type === 'toplist') items = stats.top(block.entity, block.count, { discoveriesOnly: block.discoveries, offset: block.offset, hideArtists: block.hideArtists });
-  else if (block.type === 'leaderboard') items = stats.top(block.entity, block.count, { hideArtists: block.hideArtists });
+  if (block.type === 'toplist') items = stats.top(block.entity, block.count, { discoveriesOnly: block.discoveries, offset: block.offset });
+  else if (block.type === 'leaderboard') items = stats.top(block.entity, block.count);
   else if (block.type === 'months') items = stats.topPerMonth(block.entity).flatMap((m, i) => (m.item ? [{ ...m.item, rank: i + 1 }] : []));
   else if (block.type === 'image') {
     const it = imageBlockEntity(ctx, block);
@@ -796,6 +798,10 @@ function ProjectInspector({ project }: { project: Project }) {
       <Section title="Time range">
         <RangePicker value={project.range} onChange={(r) => st.update((p) => void (p.range = r))} />
         <p className="muted small">Every block uses this unless you give it its own range.</p>
+      </Section>
+
+      <Section title="Hide artists">
+        <HideArtists project={project} />
       </Section>
 
       <Section title="Size">

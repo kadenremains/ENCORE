@@ -98,7 +98,7 @@ export function useBackgroundSrc(lib: Library, project: Project, theme: Theme): 
   const avatar = useApp((st) => st.user?.image);
   const src = theme.bgImageSource;
   const kind = src === 'artist' ? 'artist' : 'album';
-  const top = src === 'artist' || src === 'album' ? getStats(lib, resolveRange(project.range)).top(kind, 1)[0] : undefined;
+  const top = src === 'artist' || src === 'album' ? getStats(lib, resolveRange(project.range), project.hideArtists).top(kind, 1)[0] : undefined;
   const auto = useEntityImage(kind, top?.name ?? '', top?.artist ?? '');
   const chosen = src === 'artist' || src === 'album' ? (top ? auto?.src : undefined) : src === 'mine' ? getOverride(ACCOUNT_BG_KEY)?.src : src === 'avatar' ? bigAvatar(avatar) : theme.bgImage;
   // one that doesn't load is left out, so the theme's colours show instead of a broken picture

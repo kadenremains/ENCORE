@@ -227,8 +227,6 @@ export interface TopListBlock extends BlockBase {
   discoveries: boolean;
   count: number;
   offset: number;
-  /** Artists left out of the list (everything by them, for albums/songs); the rest move up. */
-  hideArtists?: string[];
   layout: ListLayout;
   columns: number;
   showImages: boolean;
@@ -246,8 +244,6 @@ export interface LeaderboardBlock extends BlockBase {
   type: 'leaderboard';
   entity: EntityKind;
   count: number;
-  /** Artists left out of the leaderboard (in both periods, so movement stays fair). */
-  hideArtists?: string[];
   compare: 'previous' | 'custom' | 'none';
   compareRange?: RangeSpec;
   showMovement: boolean;
@@ -338,6 +334,8 @@ export interface Project {
   range: RangeSpec;
   slides: Slide[];
   avgTrackMinutes: number;
+  /** Artists left out of every list, picture and highlight in this wrapped (their albums/songs too); the rest move up. */
+  hideArtists?: string[];
   /** a "You vs." wrapped: only who it compares you with is saved; the comparison is loaded on opening */
   versus?: { friend: string };
 }

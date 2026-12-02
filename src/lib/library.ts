@@ -346,11 +346,14 @@ export class RangeStats {
   readonly range: TimeRange;
   readonly lo: number;
   readonly hi: number;
+  /** Artist indexes left out of every ranking and highlight (a wrapped's hidden artists). Totals still count them. */
+  readonly hidden: Set<number>;
   private cache = new Map<string, unknown>();
 
-  constructor(lib: Library, range: TimeRange) {
+  constructor(lib: Library, range: TimeRange, hidden: Set<number> = new Set()) {
     this.lib = lib;
     this.range = range;
+    this.hidden = hidden;
     this.lo = lowerBound(lib.ts, range.from);
     this.hi = lowerBound(lib.ts, range.to);
   }
@@ -372,7 +375,19 @@ export class RangeStats {
     return kind === 'artist' ? this.lib.artists.length : kind === 'album' ? this.lib.albums.length : this.lib.tracks.length;
   }
 
+  /** Index of the (primary) artist an artist/album/song belongs to. */
+  artistIdx(kind: EntityKind, idx: number): number {
+    if (kind === 'artist') return idx;
+    return kind === 'album' ? this.lib.albums[idx].artist : this.lib.tracks[idx].artist;
+  }
+
+  /** The ranking without hidden artists (and their albums/songs); everyone below them moves up. */
   ranking(kind: EntityKind): Ranked[] {
+    if (!this.hidden.size) return this.fullRanking(kind);
+    return this.memo(`rankvis:${kind}`, () => this.fullRanking(kind).filter((r) => !this.hidden.has(this.artistIdx(kind, r.idx))));
+  }
+
+  private fullRanking(kind: EntityKind): Ranked[] {
     return this.memo(`rank:${kind}`, () => {
       const col = this.column(kind);
       const counts = new Int32Array(this.size(kind));
@@ -400,7 +415,7 @@ export class RangeStats {
   }
 
   unique(kind: EntityKind) {
-    return this.ranking(kind).length;
+    return this.fullRanking(kind).length;
   }
 
   item(kind: EntityKind, r: Ranked, rank: number): RankedItem {
@@ -414,30 +429,16 @@ export class RangeStats {
     return { kind, idx: r.idx, name: t.name, artist: lib.artists[t.artist].name, album: t.album >= 0 ? lib.albums[t.album].name : undefined, count: r.count, rank };
   }
 
-  /** Index of the (primary) artist an artist/album/song belongs to. */
-  artistIdx(kind: EntityKind, idx: number): number {
-    if (kind === 'artist') return idx;
-    return kind === 'album' ? this.lib.albums[idx].artist : this.lib.tracks[idx].artist;
-  }
-
-  /** Drops everything by the given artists (matched by name, case-insensitive); the rest move up. */
-  private withoutArtists(kind: EntityKind, list: Ranked[], hideArtists?: string[]): Ranked[] {
-    if (!hideArtists?.length) return list;
-    const hidden = new Set(hideArtists.map((a) => a.trim().toLowerCase()));
-    return list.filter((r) => !hidden.has(this.lib.artists[this.artistIdx(kind, r.idx)].name.toLowerCase()));
-  }
-
-  top(kind: EntityKind, n: number, opts: { discoveriesOnly?: boolean; offset?: number; hideArtists?: string[] } = {}): RankedItem[] {
-    const list = this.withoutArtists(kind, opts.discoveriesOnly ? this.discoveries(kind) : this.ranking(kind), opts.hideArtists);
+  top(kind: EntityKind, n: number, opts: { discoveriesOnly?: boolean; offset?: number } = {}): RankedItem[] {
+    const list = opts.discoveriesOnly ? this.discoveries(kind) : this.ranking(kind);
     const off = opts.offset ?? 0;
     return list.slice(off, off + n).map((r, i) => this.item(kind, r, off + i + 1));
   }
 
-  rankMap(kind: EntityKind, hideArtists?: string[]): Map<number, { rank: number; count: number }> {
-    const key = hideArtists?.length ? `rankmap:${kind}:${hideArtists.map((a) => a.toLowerCase()).sort().join('\u0000')}` : `rankmap:${kind}`;
-    return this.memo(key, () => {
+  rankMap(kind: EntityKind): Map<number, { rank: number; count: number }> {
+    return this.memo(`rankmap:${kind}`, () => {
       const m = new Map<number, { rank: number; count: number }>();
-      this.withoutArtists(kind, this.ranking(kind), hideArtists).forEach((r, i) => m.set(r.idx, { rank: i + 1, count: r.count }));
+      this.ranking(kind).forEach((r, i) => m.set(r.idx, { rank: i + 1, count: r.count }));
       return m;
     });
   }
@@ -559,6 +560,7 @@ export class RangeStats {
       let best: { artist: number; streak: Streak } | null = null;
       for (let i = this.lo; i < this.hi; i++) {
         const a = this.lib.artist[i];
+        if (this.hidden.has(a)) continue;
         const d = this.lib.day[i];
         const ld = lastDay.get(a);
         if (ld === d) continue;
@@ -583,6 +585,7 @@ export class RangeStats {
       const m = new Map<number, number>();
       let best: { track: number; day: number; count: number } | null = null;
       for (let i = this.lo; i < this.hi; i++) {
+        if (this.hidden.has(this.lib.artist[i])) continue;
         const key = this.lib.day[i] * 4194304 + this.lib.track[i]; // safe combo while tracks < 4M
         const c = (m.get(key) ?? 0) + 1;
         m.set(key, c);
@@ -668,7 +671,7 @@ export class RangeStats {
       const months = new Map<number, Map<number, number>>();
       for (let i = this.lo; i < this.hi; i++) {
         const v = col[i];
-        if (v < 0) continue;
+        if (v < 0 || this.hidden.has(this.lib.artist[i])) continue;
         const d = dayToDate(this.lib.day[i]);
         const mk = d.getFullYear() * 12 + d.getMonth();
         let m = months.get(mk);
@@ -764,12 +767,21 @@ export class RangeStats {
 
 const statsCache = new Map<string, RangeStats>();
 
-export function getStats(lib: Library, range: TimeRange): RangeStats {
-  const key = `${lib.version}:${range.from}:${range.to}:${range.gapDays ?? 0}`;
+/**
+ * Stats for a range. `hideArtists` (names, any case) leaves those artists and their albums/songs out of
+ * rankings and highlights, as a wrapped's "hide artists" setting does; totals still count their plays.
+ */
+export function getStats(lib: Library, range: TimeRange, hideArtists?: string[]): RangeStats {
+  const hidden = new Set<number>();
+  for (const name of hideArtists ?? []) {
+    const idx = lib.keys.artist.get(name.trim().toLowerCase());
+    if (idx !== undefined) hidden.add(idx);
+  }
+  const key = `${lib.version}:${range.from}:${range.to}:${range.gapDays ?? 0}:${[...hidden].sort((a, b) => a - b).join(',')}`;
   let s = statsCache.get(key);
   if (!s) {
     if (statsCache.size > 40) statsCache.clear();
-    s = new RangeStats(lib, range);
+    s = new RangeStats(lib, range, hidden);
     statsCache.set(key, s);
   }
   return s;
