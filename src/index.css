@@ -4957,9 +4957,6 @@ kbd {
 .text-input.mono {
   font-family: var(--mono);
 }
-.rule-copied {
-  overflow-wrap: anywhere;
-}
 @media (max-width: 520px) {
   .rule-grid {
     grid-template-columns: 1fr;

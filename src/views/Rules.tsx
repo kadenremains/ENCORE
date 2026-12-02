@@ -52,7 +52,6 @@ export function RulesGroup() {
   const setRules = useApp((s) => s.setRules);
   const index = useNameIndex();
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState('');
   const save = async (next: Rule[]) => {
     setBusy(true);
     try {
@@ -71,7 +70,7 @@ export function RulesGroup() {
         {rules.some((r) => r.on) && <div className="panel-box-right muted small">{plural(rules.filter((r) => r.on && !r.preset).length + PRESETS.filter((p) => presetOn(p.id)).length, 'rule')} on</div>}
       </div>
       <p className="muted small settings-desc">
-        Rename by pattern instead of one mismatch at a time: every play, old and new, gets the new name in Encore. Your Last.fm stays as it is (the fix list can take these rules to Last.fm). Rules sync to your other
+        Rename by pattern instead of one mismatch at a time: every play, old and new, gets the new name in Encore. Your Last.fm stays as it is. Rules sync to your other
         devices and run before your merges.
       </p>
 
@@ -124,26 +123,6 @@ export function RulesGroup() {
       )}
 
       <NewRule index={index} busy={busy} onAdd={(r) => save([...rules, r])} />
-
-      {rules.some((r) => r.on) && (
-        <div className="row gap wrap">
-          <button
-            className="mini-btn"
-            onClick={async () => {
-              const text = JSON.stringify(rules.filter((r) => r.on).map(({ field, find, replace, artist }) => ({ field, find, replace, ...(artist ? { artist } : {}) })));
-              try {
-                await navigator.clipboard.writeText(text);
-                setCopied('Copied. Paste them into the Last.fm fix list.');
-              } catch {
-                setCopied(text);
-              }
-            }}
-          >
-            Copy rules for the Last.fm fix list
-          </button>
-          {copied && <span className="muted small rule-copied">{copied}</span>}
-        </div>
-      )}
     </section>
   );
 }
