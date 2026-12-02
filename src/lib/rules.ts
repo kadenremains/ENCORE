@@ -23,6 +23,8 @@ export interface Rule {
   artist?: string;
   /** capitals have to match too (off: "single" finds "Single") */
   matchCase?: boolean;
+  /** find and replace are plain text, not a regular expression ("(feat. X)" means just that) */
+  plain?: boolean;
   /** every match in a name (off: only the first) */
   replaceAll: boolean;
   on: boolean;
@@ -65,10 +67,11 @@ export const presetRules = (p: Preset, on = true): Rule[] => p.rules.map((r, i) 
 
 const MAX_FIND = 300;
 
-/** Why a pattern can't be used ('' when it can). */
-export function patternProblem(find: string): string {
+/** Why a pattern can't be used ('' when it can). Plain text always can. */
+export function patternProblem(find: string, plain = false): string {
   if (!find) return 'Type what to find.';
   if (find.length > MAX_FIND) return `Keep it under ${MAX_FIND} characters.`;
+  if (plain) return '';
   try {
     new RegExp(find, 'giu');
     return '';
@@ -80,14 +83,21 @@ export function patternProblem(find: string): string {
 interface Compiled {
   fields: RuleField[];
   re: RegExp;
+  /** a regular expression's replacement ($1 and so on), or, for plain text, exactly this */
   replace: string;
+  plain: boolean;
   artist?: string;
 }
 
 const flags = (r: Pick<Rule, 'matchCase' | 'replaceAll'>) => `${r.replaceAll === false ? '' : 'g'}${r.matchCase ? '' : 'i'}u`;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const compile = (rules: Rule[] | undefined): Compiled[] =>
-  (rules ?? []).flatMap((r) => (r.on && r.fields.length && !patternProblem(r.find) ? [{ fields: r.fields, re: new RegExp(r.find, flags(r)), replace: r.replace, artist: r.artist || undefined }] : []));
+  (rules ?? []).flatMap((r) =>
+    r.on && r.fields.length && !patternProblem(r.find, r.plain)
+      ? [{ fields: r.fields, re: new RegExp(r.plain ? escapeRe(r.find) : r.find, flags(r)), replace: r.replace, plain: !!r.plain, artist: r.artist || undefined }]
+      : [],
+  );
 
 /** One name through the rules for its field, in order. A rule that would empty the name is skipped. */
 function run(list: Compiled[], name: string, artist: string): string {
@@ -95,7 +105,8 @@ function run(list: Compiled[], name: string, artist: string): string {
   for (const c of list) {
     if (c.artist && c.artist !== artist) continue;
     c.re.lastIndex = 0;
-    const replaced = out.replace(c.re, c.replace);
+    // (plain text goes in as typed: a "$1" in it is just "$1")
+    const replaced = c.plain ? out.replace(c.re, () => c.replace) : out.replace(c.re, c.replace);
     // only names the rule matches are touched (spacing tidied where it cut something out)
     if (replaced === out) continue;
     const next = replaced.replace(/\s{2,}/g, ' ').trim();
@@ -163,7 +174,7 @@ export interface RulePreview {
   examples: { field: RuleField; artist: string; from: string; to: string; plays: number }[];
 }
 
-type RuleShape = Pick<Rule, 'fields' | 'find' | 'replace'> & Partial<Pick<Rule, 'artist' | 'matchCase' | 'replaceAll'>>;
+type RuleShape = Pick<Rule, 'fields' | 'find' | 'replace'> & Partial<Pick<Rule, 'artist' | 'matchCase' | 'replaceAll' | 'plain'>>;
 
 /** What one rule would change in a history (on its own, ignoring the other rules). */
 export function previewRule(index: NameIndex, rule: RuleShape, examples = 8): RulePreview {
@@ -210,6 +221,7 @@ export function sanitizeRules(v: unknown): Rule[] {
       replace: x.replace,
       ...(typeof x.artist === 'string' && x.artist ? { artist: x.artist.toLowerCase() } : {}),
       ...(x.matchCase === true ? { matchCase: true } : {}),
+      ...(x.plain === true ? { plain: true } : {}),
       replaceAll: x.replaceAll !== false,
       on: x.on,
       ...(typeof x.preset === 'string' ? { preset: x.preset } : {}),

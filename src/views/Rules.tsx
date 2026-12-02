@@ -129,7 +129,7 @@ const sumPreviews = (list: RulePreview[]): RulePreview => ({
 });
 
 /** What a rule's options are, in short. */
-function Chips({ rule }: { rule: Pick<Rule, 'fields' | 'artist' | 'matchCase' | 'replaceAll'> }) {
+function Chips({ rule }: { rule: Pick<Rule, 'fields' | 'artist' | 'matchCase' | 'replaceAll' | 'plain'> }) {
   return (
     <span className="rule-chips">
       {FIELD_ORDER.filter((f) => rule.fields.includes(f)).map((f) => (
@@ -138,6 +138,7 @@ function Chips({ rule }: { rule: Pick<Rule, 'fields' | 'artist' | 'matchCase' | 
         </span>
       ))}
       {rule.artist && <span className="rule-chip">only {rule.artist}</span>}
+      {rule.plain && <span className="rule-chip">plain text</span>}
       {rule.matchCase && <span className="rule-chip">Aa</span>}
       {rule.replaceAll === false && <span className="rule-chip">first only</span>}
     </span>
@@ -146,7 +147,7 @@ function Chips({ rule }: { rule: Pick<Rule, 'fields' | 'artist' | 'matchCase' | 
 
 function RuleRow({ rule, index, busy, first, last, onToggle, onMove, onEdit }: { rule: Rule; index: NameIndex | null; busy: boolean; first: boolean; last: boolean; onToggle: (on: boolean) => void; onMove: (by: -1 | 1) => void; onEdit: () => void }) {
   const pv = useMemo(() => (index ? previewRule(index, rule, 0) : null), [index, rule]);
-  const broken = patternProblem(rule.find);
+  const broken = patternProblem(rule.find, rule.plain);
   return (
     <li className={`rule-row ${rule.on ? '' : 'off'}`}>
       <input type="checkbox" checked={rule.on} disabled={busy} aria-label="On" onChange={(e) => onToggle(e.target.checked)} />
@@ -180,6 +181,7 @@ function RuleEditor({ rule, index, onClose, onSave, onDelete }: { rule: Rule | n
   const [artist, setArtist] = useState(rule?.artist ?? '');
   const [matchCase, setMatchCase] = useState(!!rule?.matchCase);
   const [replaceAll, setReplaceAll] = useState(rule?.replaceAll !== false);
+  const [regex, setRegex] = useState(!rule?.plain);
   const [test, setTest] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -191,11 +193,11 @@ function RuleEditor({ rule, index, onClose, onSave, onDelete }: { rule: Rule | n
   }, [onClose]);
 
   const scope = artist.trim().toLowerCase();
-  const shape = { fields, find, replace, artist: scope || undefined, matchCase, replaceAll };
-  const problem = find ? patternProblem(find) : '';
+  const shape = { fields, find, replace, artist: scope || undefined, matchCase, replaceAll, plain: !regex };
+  const problem = find ? patternProblem(find, !regex) : '';
   const pv = useMemo(
-    () => (index && find && !problem && fields.length ? previewRule(index, { fields, find, replace, artist: scope || undefined, matchCase, replaceAll }, 8) : null),
-    [index, find, replace, scope, matchCase, replaceAll, fields, problem],
+    () => (index && find && !problem && fields.length ? previewRule(index, { fields, find, replace, artist: scope || undefined, matchCase, replaceAll, plain: !regex }, 8) : null),
+    [index, find, replace, scope, matchCase, replaceAll, regex, fields, problem],
   );
   const tried = test && find && !problem ? tryRule(shape, test) : null;
   const canSave = !!find && !problem && fields.length > 0 && !busy;
@@ -211,6 +213,7 @@ function RuleEditor({ rule, index, onClose, onSave, onDelete }: { rule: Rule | n
       replace,
       ...(scope ? { artist: scope } : {}),
       ...(matchCase ? { matchCase: true } : {}),
+      ...(regex ? {} : { plain: true }),
       replaceAll,
       on: rule?.on ?? true,
       at: rule?.at ?? Date.now(),
@@ -244,7 +247,7 @@ function RuleEditor({ rule, index, onClose, onSave, onDelete }: { rule: Rule | n
           <label className="field-label" htmlFor="re-find">
             Find
           </label>
-          <input id="re-find" className="text-input mono" value={find} onChange={(e) => setFind(e.target.value)} placeholder="\s*-\s*Single$" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus={!rule} />
+          <input id="re-find" className="text-input mono" value={find} onChange={(e) => setFind(e.target.value)} placeholder={regex ? '\\s*-\\s*Single$' : ' - Single'} autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus={!rule} />
 
           <label className="field-label" htmlFor="re-replace">
             Replace with
@@ -268,6 +271,10 @@ function RuleEditor({ rule, index, onClose, onSave, onDelete }: { rule: Rule | n
 
           <span className="field-label">Options</span>
           <span className="rule-checks">
+            <label>
+              <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />
+              Regular expression
+            </label>
             <label>
               <input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} />
               Match capitals
@@ -306,7 +313,14 @@ function RuleEditor({ rule, index, onClose, onSave, onDelete }: { rule: Rule | n
         )}
 
         <p className="muted small">
-          A regular expression: <code>$</code> is the end of the name, <code>\s</code> a space, <code>(…)</code> a group you can put back with <code>$1</code>. A rule never empties a name.
+          {regex ? (
+            <>
+              A regular expression: <code>$</code> is the end of the name, <code>\s</code> a space, <code>(…)</code> a group you can put back with <code>$1</code>.
+            </>
+          ) : (
+            <>Plain text: finds exactly what you type and puts in exactly what you type (no special characters).</>
+          )}{' '}
+          A rule never empties a name.
         </p>
 
         <div className="rule-actions">
