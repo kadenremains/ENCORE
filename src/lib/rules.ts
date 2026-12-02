@@ -11,13 +11,20 @@ export type RuleField = 'artist' | 'album' | 'track';
 
 export interface Rule {
   id: string;
-  field: RuleField;
-  /** a regular expression (case doesn't matter) */
+  /** what you call it (optional; the pattern is shown otherwise) */
+  name?: string;
+  /** the names it applies to */
+  fields: RuleField[];
+  /** a regular expression */
   find: string;
   /** what a match becomes; `$1` and so on put back what a group matched */
   replace: string;
   /** only for this artist (lowercase), if set */
   artist?: string;
+  /** capitals have to match too (off: "single" finds "Single") */
+  matchCase?: boolean;
+  /** every match in a name (off: only the first) */
+  replaceAll: boolean;
   on: boolean;
   /** set on a preset's rules */
   preset?: string;
@@ -28,31 +35,33 @@ export interface Preset {
   id: string;
   label: string;
   desc: string;
-  rules: Pick<Rule, 'field' | 'find' | 'replace'>[];
+  rules: Pick<Rule, 'fields' | 'find' | 'replace'>[];
 }
 
 export const PRESETS: Preset[] = [
-  { id: 'single', label: 'Drop “ - Single”', desc: 'Album names: “Whoa - Single” → “Whoa”', rules: [{ field: 'album', find: '\\s*[-–—]\\s*single$|\\s*[([]single[)\\]]$', replace: '' }] },
-  { id: 'ep', label: 'Drop “ - EP”', desc: 'Album names: “B4 3 - EP” → “B4 3”', rules: [{ field: 'album', find: '\\s*[-–—]\\s*ep$|\\s*[([]ep[)\\]]$', replace: '' }] },
+  { id: 'single', label: 'Drop “ - Single”', desc: 'Album names: “Whoa - Single” → “Whoa”', rules: [{ fields: ['album'], find: '\\s*[-–—]\\s*single$|\\s*[([]single[)\\]]$', replace: '' }] },
+  { id: 'ep', label: 'Drop “ - EP”', desc: 'Album names: “B4 3 - EP” → “B4 3”', rules: [{ fields: ['album'], find: '\\s*[-–—]\\s*ep$|\\s*[([]ep[)\\]]$', replace: '' }] },
   {
     id: 'deluxe',
     label: 'Drop deluxe / expanded editions',
     desc: 'Album names: “Soda & Syrup (Deluxe)” → “Soda & Syrup”',
-    rules: [{ field: 'album', find: '\\s*[([][^()[\\]]*\\b(deluxe|expanded|special|anniversary|bonus)\\b[^()[\\]]*[)\\]]$|\\s+[-–—]\\s+[^-–—]*\\b(deluxe|expanded)\\b[^-–—]*$', replace: '' }],
+    rules: [{ fields: ['album'], find: '\\s*[([][^()[\\]]*\\b(deluxe|expanded|special|anniversary|bonus)\\b[^()[\\]]*[)\\]]$|\\s+[-–—]\\s+[^-–—]*\\b(deluxe|expanded)\\b[^-–—]*$', replace: '' }],
   },
   {
     id: 'remaster',
     label: 'Drop “Remastered”',
     desc: 'Song and album names: “Song - Remastered 2011” → “Song”',
-    rules: ['track', 'album'].map((field) => ({
-      field: field as RuleField,
-      find: '\\s*[-–—]\\s*(\\d{4}\\s+)?remaster(ed)?(\\s+(version|edition))?(\\s+\\d{4})?$|\\s*[([](\\d{4}\\s+)?remaster(ed)?(\\s+(version|edition))?(\\s+\\d{4})?[)\\]]$',
-      replace: '',
-    })),
+    rules: [
+      {
+        fields: ['track', 'album'],
+        find: '\\s*[-–—]\\s*(\\d{4}\\s+)?remaster(ed)?(\\s+(version|edition))?(\\s+\\d{4})?$|\\s*[([](\\d{4}\\s+)?remaster(ed)?(\\s+(version|edition))?(\\s+\\d{4})?[)\\]]$',
+        replace: '',
+      },
+    ],
   },
 ];
 
-export const presetRules = (p: Preset, on = true): Rule[] => p.rules.map((r, i) => ({ ...r, id: `preset:${p.id}:${i}`, on, preset: p.id, at: Date.now() }));
+export const presetRules = (p: Preset, on = true): Rule[] => p.rules.map((r, i) => ({ ...r, id: `preset:${p.id}:${i}`, replaceAll: true, on, preset: p.id, at: Date.now() }));
 
 const MAX_FIND = 300;
 
@@ -64,19 +73,21 @@ export function patternProblem(find: string): string {
     new RegExp(find, 'giu');
     return '';
   } catch (e) {
-    return `That pattern doesn't work: ${(e as Error).message.replace(/^Invalid regular expression: /, '')}`;
+    return `That pattern doesn't work: ${(e as Error).message.replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/, '')}`;
   }
 }
 
 interface Compiled {
-  field: RuleField;
+  fields: RuleField[];
   re: RegExp;
   replace: string;
   artist?: string;
 }
 
+const flags = (r: Pick<Rule, 'matchCase' | 'replaceAll'>) => `${r.replaceAll === false ? '' : 'g'}${r.matchCase ? '' : 'i'}u`;
+
 const compile = (rules: Rule[] | undefined): Compiled[] =>
-  (rules ?? []).flatMap((r) => (r.on && !patternProblem(r.find) ? [{ field: r.field, re: new RegExp(r.find, 'giu'), replace: r.replace, artist: r.artist || undefined }] : []));
+  (rules ?? []).flatMap((r) => (r.on && r.fields.length && !patternProblem(r.find) ? [{ fields: r.fields, re: new RegExp(r.find, flags(r)), replace: r.replace, artist: r.artist || undefined }] : []));
 
 /** One name through the rules for its field, in order. A rule that would empty the name is skipped. */
 function run(list: Compiled[], name: string, artist: string): string {
@@ -100,7 +111,7 @@ function run(list: Compiled[], name: string, artist: string): string {
 export function applyRules(rows: StoredScrobble[], rules: Rule[] | undefined): StoredScrobble[] {
   const all = compile(rules);
   if (!all.length) return rows;
-  const by = { artist: all.filter((c) => c.field === 'artist'), album: all.filter((c) => c.field === 'album'), track: all.filter((c) => c.field === 'track') };
+  const by = { artist: all.filter((c) => c.fields.includes('artist')), album: all.filter((c) => c.fields.includes('album')), track: all.filter((c) => c.fields.includes('track')) };
   // a scoped rule depends on the artist too; an unscoped one only on the name
   const scoped = { artist: by.artist.some((c) => c.artist), album: by.album.some((c) => c.artist), track: by.track.some((c) => c.artist) };
   const caches = { artist: new Map<string, string>(), album: new Map<string, string>(), track: new Map<string, string>() };
@@ -149,29 +160,61 @@ export interface RulePreview {
   names: number;
   plays: number;
   /** the most-played changes, before → after */
-  examples: { artist: string; from: string; to: string; plays: number }[];
+  examples: { field: RuleField; artist: string; from: string; to: string; plays: number }[];
 }
 
+type RuleShape = Pick<Rule, 'fields' | 'find' | 'replace'> & Partial<Pick<Rule, 'artist' | 'matchCase' | 'replaceAll'>>;
+
 /** What one rule would change in a history (on its own, ignoring the other rules). */
-export function previewRule(index: NameIndex, rule: Pick<Rule, 'field' | 'find' | 'replace' | 'artist'>, examples = 8): RulePreview {
-  const [c] = compile([{ ...rule, id: '', on: true, at: 0 }]);
+export function previewRule(index: NameIndex, rule: RuleShape, examples = 8): RulePreview {
+  const [c] = compile([{ ...rule, replaceAll: rule.replaceAll !== false, id: '', on: true, at: 0 }]);
   if (!c) return { names: 0, plays: 0, examples: [] };
   const hits: RulePreview['examples'] = [];
   let plays = 0;
-  for (const x of index[rule.field]) {
-    const to = run([c], x.name, x.artist.toLowerCase());
-    if (to === x.name) continue;
-    plays += x.plays;
-    hits.push({ artist: x.artist, from: x.name, to, plays: x.plays });
+  for (const field of rule.fields) {
+    for (const x of index[field]) {
+      const to = run([c], x.name, x.artist.toLowerCase());
+      if (to === x.name) continue;
+      plays += x.plays;
+      hits.push({ field, artist: x.artist, from: x.name, to, plays: x.plays });
+    }
   }
   hits.sort((a, b) => b.plays - a.plays);
   return { names: hits.length, plays, examples: hits.slice(0, examples) };
 }
 
-const isRule = (v: unknown): v is Rule => {
-  const r = v as Rule;
-  return !!r && typeof r === 'object' && typeof r.id === 'string' && ['artist', 'album', 'track'].includes(r.field) && typeof r.find === 'string' && typeof r.replace === 'string' && typeof r.on === 'boolean';
-};
+/** One name through one rule, for trying a rule out ('' pattern or a broken one: unchanged). */
+export function tryRule(rule: RuleShape, text: string): string {
+  const [c] = compile([{ ...rule, replaceAll: rule.replaceAll !== false, fields: ['track'], artist: undefined, id: '', on: true, at: 0 }]);
+  return c ? run([c], text, '') : text;
+}
 
-/** Rules from storage or another device, kept only if they're well formed. */
-export const sanitizeRules = (v: unknown): Rule[] => (Array.isArray(v) ? v.filter(isRule).slice(0, 200).map((r) => ({ ...r, find: r.find.slice(0, MAX_FIND), at: typeof r.at === 'number' ? r.at : 0 })) : []);
+const FIELDS: RuleField[] = ['track', 'album', 'artist'];
+
+/**
+ * Rules from storage or another device, kept only if they're well formed. Rules from before a rule
+ * could cover several fields (`field: 'album'`) become `fields: ['album']`.
+ */
+export function sanitizeRules(v: unknown): Rule[] {
+  if (!Array.isArray(v)) return [];
+  const out: Rule[] = [];
+  for (const x of v.slice(0, 200) as (Partial<Rule> & { field?: unknown })[]) {
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.find !== 'string' || typeof x.replace !== 'string' || typeof x.on !== 'boolean') continue;
+    const fields = (Array.isArray(x.fields) ? x.fields : [x.field]).filter((f): f is RuleField => FIELDS.includes(f as RuleField));
+    if (!fields.length) continue;
+    out.push({
+      id: x.id,
+      ...(typeof x.name === 'string' && x.name.trim() ? { name: x.name.trim().slice(0, 100) } : {}),
+      fields: [...new Set(fields)],
+      find: x.find.slice(0, MAX_FIND),
+      replace: x.replace,
+      ...(typeof x.artist === 'string' && x.artist ? { artist: x.artist.toLowerCase() } : {}),
+      ...(x.matchCase === true ? { matchCase: true } : {}),
+      replaceAll: x.replaceAll !== false,
+      on: x.on,
+      ...(typeof x.preset === 'string' ? { preset: x.preset } : {}),
+      at: typeof x.at === 'number' ? x.at : 0,
+    });
+  }
+  return out;
+}

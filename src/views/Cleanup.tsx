@@ -6,7 +6,6 @@ import { entityPath, routePath } from '../router';
 import { KIND_LABEL, TAG_LABEL, isObviousSingle, lastfmLibraryUrl, matchesSearch, mismatchesFor, openMismatches, type Fix, type Mismatch, type MismatchKind, type Variant } from '../lib/mismatches';
 import type { EntityKind } from '../lib/types';
 import { nameDiff, type NameDiff } from '../lib/nameDiff';
-import { RulesGroup } from './Rules';
 
 const yearSpan = (v: Variant) => {
   const a = new Date(v.first * 1000).getFullYear();
@@ -63,7 +62,7 @@ export function CleanupTab({ q: initialQ }: { q?: string }) {
           {open && <div className="panel-box-right muted small">{plural(open.length, 'to review', 'to review')}</div>}
         </div>
         <p className="muted small settings-desc">
-          The same song, album or artist scrobbled under different names: a single and its album, a deluxe edition, “feat.” in the title, a different apostrophe, no album at all. Each one is split in your stats. <b>Merge</b> counts them as one in Encore (your Last.fm stays as it is), or open it on Last.fm to fix it there.
+          The same song, album or artist scrobbled under different names: a single and its album, a deluxe edition, “feat.” in the title, a different apostrophe, no album at all. Each one is split in your stats. <b>Merge</b> counts them as one in Encore (your Last.fm stays as it is), or open it on Last.fm to fix it there. For a pattern (every “ - Single”, say), use <a href={routePath({ name: 'settings', tab: 'rules' })}>Rules</a>.
         </p>
 
         <BatchNote />
@@ -122,7 +121,6 @@ export function CleanupTab({ q: initialQ }: { q?: string }) {
         )}
       </section>
 
-      <RulesGroup />
       <Merged fixes={albumPrefs.fixes ?? []} busy={busy} onUndo={(ids) => void run(() => undoMerges(ids))} />
 
       {!demo && (

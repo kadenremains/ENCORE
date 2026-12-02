@@ -20,7 +20,7 @@ export type Route =
   | { name: 'edit'; id: string }
   | { name: 'settings'; tab: SettingsTab; q?: string };
 
-export const SETTINGS_TABS = ['account', 'stats', 'albums', 'cleanup', 'images', 'appearance', 'data', 'about', 'whatsnew', 'owner'] as const;
+export const SETTINGS_TABS = ['account', 'stats', 'albums', 'cleanup', 'rules', 'images', 'appearance', 'data', 'about', 'whatsnew', 'owner'] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 const enc = encodeURIComponent;

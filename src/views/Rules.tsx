@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../store';
 import { scrobbleStore } from '../lib/scrobbleStore';
 import { tidyNames } from '../lib/tidy';
-import { PRESETS, nameIndex, patternProblem, presetRules, previewRule, type NameIndex, type Rule, type RuleField, type RulePreview } from '../lib/rules';
+import { PRESETS, nameIndex, patternProblem, presetRules, previewRule, tryRule, type NameIndex, type Rule, type RuleField, type RulePreview } from '../lib/rules';
 import { fmtNum } from '../render/primitives';
 
-const FIELD_LABEL: Record<RuleField, string> = { album: 'Album names', track: 'Song names', artist: 'Artist names' };
+const FIELD_LABEL: Record<RuleField, string> = { track: 'Song', album: 'Album', artist: 'Artist' };
+const FIELD_ORDER: RuleField[] = ['track', 'album', 'artist'];
 const plural = (n: number, w: string) => `${fmtNum(n)} ${w}${n === 1 ? '' : 's'}`;
 
-/** Your history's names as they are before any rule, for the previews (re-read when the history changes). */
+/** Your history's names as they are before any rule, for counts and previews (re-read when the history changes). */
 function useNameIndex(): NameIndex | null {
   const version = useApp((s) => s.lib?.version);
   const [index, setIndex] = useState<NameIndex | null>(null);
@@ -22,170 +23,318 @@ function useNameIndex(): NameIndex | null {
   return index;
 }
 
-const sumPreviews = (list: RulePreview[]): RulePreview => ({
-  names: list.reduce((n, p) => n + p.names, 0),
-  plays: list.reduce((n, p) => n + p.plays, 0),
-  examples: list.flatMap((p) => p.examples).sort((a, b) => b.plays - a.plays),
-});
-
-function Examples({ p, max = 3 }: { p: RulePreview; max?: number }) {
-  if (!p.examples.length) return null;
-  return (
-    <ul className="rule-examples">
-      {p.examples.slice(0, max).map((e, i) => (
-        <li key={i}>
-          <span className="muted">{e.from}</span> → {e.to}
-          <span className="muted small"> · {plural(e.plays, 'play')}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /**
- * Clean up → Rules: find-and-replace on names, for patterns that would otherwise be one mismatch at
- * a time ("Album - Single"). Presets switch on ready-made rules; your own are regular expressions,
- * previewed before they're added.
+ * Settings → Rules: find-and-replace on names with regular expressions, run top to bottom over
+ * every play, old and new (only in Encore). A plain list like a scrobbler's regex edits: each rule's
+ * pattern, what it applies to and how much it changes; new rules and edits open in a pop-up.
  */
-export function RulesGroup() {
+export function RulesTab() {
   const rules = useApp((s) => s.albumPrefs.rules) ?? [];
   const setRules = useApp((s) => s.setRules);
   const index = useNameIndex();
   const [busy, setBusy] = useState(false);
-  const save = async (next: Rule[]) => {
+  const [editing, setEditing] = useState<Rule | 'new' | null>(null);
+  const presets = rules.filter((r) => r.preset);
+  const custom = rules.filter((r) => !r.preset);
+  // presets run first, then your rules in the order listed
+  const save = async (nextCustom: Rule[], nextPresets = presets) => {
     setBusy(true);
     try {
-      await setRules(next);
+      await setRules([...nextPresets, ...nextCustom]);
     } finally {
       setBusy(false);
     }
   };
-  const custom = rules.filter((r) => !r.preset);
-  const presetOn = (id: string) => rules.some((r) => r.preset === id && r.on);
+  const move = (i: number, by: -1 | 1) => {
+    const next = custom.slice();
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    void save(next);
+  };
 
   return (
-    <section className="panel-box settings-group">
-      <div className="panel-box-head">
-        <h3>Rules</h3>
-        {rules.some((r) => r.on) && <div className="panel-box-right muted small">{plural(rules.filter((r) => r.on && !r.preset).length + PRESETS.filter((p) => presetOn(p.id)).length, 'rule')} on</div>}
-      </div>
-      <p className="muted small settings-desc">
-        Rename by pattern instead of one mismatch at a time: every play, old and new, gets the new name in Encore. Your Last.fm stays as it is. Rules sync to your other
-        devices and run before your merges.
-      </p>
+    <>
+      <section className="panel-box settings-group">
+        <div className="panel-box-head">
+          <h3>Your rules</h3>
+          <div className="panel-box-right">
+            <button className="btn small primary" onClick={() => setEditing('new')}>
+              + New rule
+            </button>
+          </div>
+        </div>
+        <p className="muted small settings-desc">
+          Find and replace in names with regular expressions, run top to bottom on every play, old and new. Only in Encore (your Last.fm is unchanged), and synced to your other devices.
+        </p>
+        {custom.length ? (
+          <ol className="rule-rows">
+            {custom.map((r, i) => (
+              <RuleRow key={r.id} rule={r} index={index} busy={busy} first={i === 0} last={i === custom.length - 1} onToggle={(on) => void save(custom.map((x) => (x.id === r.id ? { ...x, on } : x)))} onMove={(by) => move(i, by)} onEdit={() => setEditing(r)} />
+            ))}
+          </ol>
+        ) : (
+          <p className="muted small rule-empty">No rules yet. Tap New rule to add one, or switch on a preset below.</p>
+        )}
+      </section>
 
-      <div className="rule-list">
-        {PRESETS.map((p) => {
-          const on = presetOn(p.id);
-          const pv = index ? sumPreviews(p.rules.map((r) => previewRule(index, r))) : null;
-          return (
-            <label key={p.id} className={`rule ${on ? 'on' : ''}`}>
-              <input
-                type="checkbox"
-                checked={on}
-                disabled={busy}
-                onChange={(e) => void save([...rules.filter((r) => r.preset !== p.id), ...(e.target.checked ? presetRules(p) : [])])}
-              />
-              <span className="rule-body">
-                <b>{p.label}</b>
-                <span className="muted small">{p.desc}</span>
-                {pv && <span className="small">{pv.names ? `${plural(pv.names, 'name')} · ${plural(pv.plays, 'play')} in your history` : 'Nothing in your history matches.'}</span>}
-                {pv && <Examples p={pv} max={2} />}
-              </span>
-            </label>
-          );
-        })}
-      </div>
-
-      {custom.length > 0 && (
-        <div className="rule-list">
-          <span className="field-label">Your rules</span>
-          {custom.map((r) => {
-            const pv = index ? previewRule(index, r) : null;
+      <section className="panel-box settings-group">
+        <div className="panel-box-head">
+          <h3>Presets</h3>
+        </div>
+        <p className="muted small settings-desc">Ready-made rules for common naming. They run before yours.</p>
+        <ol className="rule-rows">
+          {PRESETS.map((p) => {
+            const on = presets.some((r) => r.preset === p.id && r.on);
+            const pv = index ? sumPreviews(p.rules.map((r) => previewRule(index, r, 1))) : null;
             return (
-              <div key={r.id} className={`rule ${r.on ? 'on' : ''}`}>
-                <input type="checkbox" checked={r.on} disabled={busy} aria-label="On" onChange={(e) => void save(rules.map((x) => (x.id === r.id ? { ...x, on: e.target.checked } : x)))} />
-                <span className="rule-body">
-                  <b>
-                    {FIELD_LABEL[r.field]}: <code>{r.find}</code> → <code>{r.replace || '(nothing)'}</code>
-                  </b>
-                  {r.artist && <span className="muted small">only for {r.artist}</span>}
-                  {pv && <span className="small">{pv.names ? `${plural(pv.names, 'name')} · ${plural(pv.plays, 'play')}` : 'Nothing in your history matches.'}</span>}
-                  {pv && <Examples p={pv} max={2} />}
+              <li key={p.id} className={`rule-row ${on ? '' : 'off'}`}>
+                <input type="checkbox" checked={on} disabled={busy} aria-label={p.label} onChange={(e) => void save(custom, [...presets.filter((r) => r.preset !== p.id), ...(e.target.checked ? presetRules(p) : [])])} />
+                <span className="rule-main">
+                  <span className="rule-title">{p.label}</span>
+                  <span className="muted small">{p.desc}</span>
                 </span>
-                <button className="mini-btn" disabled={busy} onClick={() => void save(rules.filter((x) => x.id !== r.id))}>
-                  Delete
-                </button>
-              </div>
+                <span className="rule-count muted small">{pv ? (pv.plays ? plural(pv.plays, 'play') : 'no matches') : '…'}</span>
+              </li>
             );
           })}
-        </div>
-      )}
+        </ol>
+      </section>
 
-      <NewRule index={index} busy={busy} onAdd={(r) => save([...rules, r])} />
-    </section>
+      {editing && (
+        <RuleEditor
+          rule={editing === 'new' ? null : editing}
+          index={index}
+          onClose={() => setEditing(null)}
+          onSave={async (r) => {
+            await save(editing === 'new' ? [...custom, r] : custom.map((x) => (x.id === r.id ? r : x)));
+            setEditing(null);
+          }}
+          onDelete={
+            editing === 'new'
+              ? undefined
+              : async () => {
+                  await save(custom.filter((x) => x.id !== editing.id));
+                  setEditing(null);
+                }
+          }
+        />
+      )}
+    </>
   );
 }
 
-/** Adding your own rule: what to find (a pattern), what it becomes, optionally for one artist; previewed live. */
-function NewRule({ index, busy, onAdd }: { index: NameIndex | null; busy: boolean; onAdd: (r: Rule) => Promise<void> }) {
-  const [field, setField] = useState<RuleField>('album');
-  const [find, setFind] = useState('');
-  const [replace, setReplace] = useState('');
-  const [artist, setArtist] = useState('');
-  const problem = find ? patternProblem(find) : '';
-  const scope = artist.trim().toLowerCase();
-  const pv = useMemo(() => (index && find && !problem ? previewRule(index, { field, find, replace, artist: scope || undefined }, 6) : null), [index, field, find, replace, scope, problem]);
+const sumPreviews = (list: RulePreview[]): RulePreview => ({
+  names: list.reduce((n, p) => n + p.names, 0),
+  plays: list.reduce((n, p) => n + p.plays, 0),
+  examples: list.flatMap((p) => p.examples),
+});
+
+/** What a rule's options are, in short. */
+function Chips({ rule }: { rule: Pick<Rule, 'fields' | 'artist' | 'matchCase' | 'replaceAll'> }) {
   return (
-    <details className="rule-new">
-      <summary>Add your own rule</summary>
+    <span className="rule-chips">
+      {FIELD_ORDER.filter((f) => rule.fields.includes(f)).map((f) => (
+        <span key={f} className="rule-chip">
+          {FIELD_LABEL[f]}
+        </span>
+      ))}
+      {rule.artist && <span className="rule-chip">only {rule.artist}</span>}
+      {rule.matchCase && <span className="rule-chip">Aa</span>}
+      {rule.replaceAll === false && <span className="rule-chip">first only</span>}
+    </span>
+  );
+}
+
+function RuleRow({ rule, index, busy, first, last, onToggle, onMove, onEdit }: { rule: Rule; index: NameIndex | null; busy: boolean; first: boolean; last: boolean; onToggle: (on: boolean) => void; onMove: (by: -1 | 1) => void; onEdit: () => void }) {
+  const pv = useMemo(() => (index ? previewRule(index, rule, 0) : null), [index, rule]);
+  const broken = patternProblem(rule.find);
+  return (
+    <li className={`rule-row ${rule.on ? '' : 'off'}`}>
+      <input type="checkbox" checked={rule.on} disabled={busy} aria-label="On" onChange={(e) => onToggle(e.target.checked)} />
+      <button className="rule-main" onClick={onEdit} title="Edit">
+        {rule.name && <span className="rule-title">{rule.name}</span>}
+        <code className="rule-pattern">
+          {rule.find} <span className="muted">→</span> {rule.replace === '' ? <i className="muted">(nothing)</i> : rule.replace}
+        </code>
+        <Chips rule={rule} />
+        {broken && <span className="error small">{broken}</span>}
+      </button>
+      <span className="rule-count muted small">{pv ? (pv.plays ? plural(pv.plays, 'play') : 'no matches') : '…'}</span>
+      <span className="rule-move">
+        <button className="mini-btn" disabled={busy || first} onClick={() => onMove(-1)} aria-label="Move up">
+          ↑
+        </button>
+        <button className="mini-btn" disabled={busy || last} onClick={() => onMove(1)} aria-label="Move down">
+          ↓
+        </button>
+      </span>
+    </li>
+  );
+}
+
+/** The pop-up for a new rule or an existing one: the pattern, its options, a test box, and what it changes. */
+function RuleEditor({ rule, index, onClose, onSave, onDelete }: { rule: Rule | null; index: NameIndex | null; onClose: () => void; onSave: (r: Rule) => Promise<void>; onDelete?: () => Promise<void> }) {
+  const [name, setName] = useState(rule?.name ?? '');
+  const [find, setFind] = useState(rule?.find ?? '');
+  const [replace, setReplace] = useState(rule?.replace ?? '');
+  const [fields, setFields] = useState<RuleField[]>(rule?.fields ?? ['album']);
+  const [artist, setArtist] = useState(rule?.artist ?? '');
+  const [matchCase, setMatchCase] = useState(!!rule?.matchCase);
+  const [replaceAll, setReplaceAll] = useState(rule?.replaceAll !== false);
+  const [test, setTest] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const scope = artist.trim().toLowerCase();
+  const shape = { fields, find, replace, artist: scope || undefined, matchCase, replaceAll };
+  const problem = find ? patternProblem(find) : '';
+  const pv = useMemo(
+    () => (index && find && !problem && fields.length ? previewRule(index, { fields, find, replace, artist: scope || undefined, matchCase, replaceAll }, 8) : null),
+    [index, find, replace, scope, matchCase, replaceAll, fields, problem],
+  );
+  const tried = test && find && !problem ? tryRule(shape, test) : null;
+  const canSave = !!find && !problem && fields.length > 0 && !busy;
+
+  const submit = async () => {
+    if (!canSave) return;
+    setBusy(true);
+    await onSave({
+      id: rule?.id ?? `rule:${Date.now().toString(36)}`,
+      ...(name.trim() ? { name: name.trim() } : {}),
+      fields,
+      find,
+      replace,
+      ...(scope ? { artist: scope } : {}),
+      ...(matchCase ? { matchCase: true } : {}),
+      replaceAll,
+      on: rule?.on ?? true,
+      at: rule?.at ?? Date.now(),
+    });
+  };
+
+  return (
+    <div className="modal-backdrop" onPointerDown={onClose}>
       <form
-        className="rule-form"
-        onSubmit={async (e) => {
+        className="modal rule-editor"
+        onPointerDown={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
           e.preventDefault();
-          if (!find || problem || busy) return;
-          await onAdd({ id: `rule:${Date.now().toString(36)}`, field, find, replace, ...(scope ? { artist: scope } : {}), on: true, at: Date.now() });
-          setFind('');
-          setReplace('');
-          setArtist('');
+          void submit();
         }}
+        aria-label={rule ? 'Edit rule' : 'New rule'}
       >
-        <div className="rule-grid">
-          <label className="field-label" htmlFor="rule-field">
-            In
+        <div className="modal-head">
+          <h3>{rule ? 'Edit rule' : 'New rule'}</h3>
+          <button type="button" className="mini-btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        <div className="rule-form">
+          <label className="field-label" htmlFor="re-name">
+            Name <span className="muted">(optional)</span>
           </label>
-          <select id="rule-field" className="select" value={field} onChange={(e) => setField(e.target.value as RuleField)}>
-            <option value="album">Album names</option>
-            <option value="track">Song names</option>
-            <option value="artist">Artist names</option>
-          </select>
-          <label className="field-label" htmlFor="rule-find">
+          <input id="re-name" className="text-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Drop “ - Single”" maxLength={100} />
+
+          <label className="field-label" htmlFor="re-find">
             Find
           </label>
-          <input id="rule-find" className="text-input mono" value={find} onChange={(e) => setFind(e.target.value)} placeholder="\s*-\s*Single$" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-          <label className="field-label" htmlFor="rule-replace">
+          <input id="re-find" className="text-input mono" value={find} onChange={(e) => setFind(e.target.value)} placeholder="\s*-\s*Single$" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus={!rule} />
+
+          <label className="field-label" htmlFor="re-replace">
             Replace with
           </label>
-          <input id="rule-replace" className="text-input mono" value={replace} onChange={(e) => setReplace(e.target.value)} placeholder="(nothing)" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-          <label className="field-label" htmlFor="rule-artist">
+          <input id="re-replace" className="text-input mono" value={replace} onChange={(e) => setReplace(e.target.value)} placeholder="(nothing)" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+
+          <span className="field-label">Apply to</span>
+          <span className="rule-checks">
+            {FIELD_ORDER.map((f) => (
+              <label key={f}>
+                <input type="checkbox" checked={fields.includes(f)} onChange={(e) => setFields(e.target.checked ? FIELD_ORDER.filter((x) => x === f || fields.includes(x)) : fields.filter((x) => x !== f))} />
+                {FIELD_LABEL[f]} names
+              </label>
+            ))}
+          </span>
+
+          <label className="field-label" htmlFor="re-artist">
             Only for artist
           </label>
-          <input id="rule-artist" className="text-input" value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="Any artist" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+          <input id="re-artist" className="text-input" value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="Any artist" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+
+          <span className="field-label">Options</span>
+          <span className="rule-checks">
+            <label>
+              <input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} />
+              Match capitals
+            </label>
+            <label>
+              <input type="checkbox" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} />
+              Replace all matches
+            </label>
+          </span>
         </div>
-        <p className="muted small">
-          A regular expression, capitals ignored: <code>$</code> is the end of the name, <code>\s</code> a space, <code>(…)</code> a group you can put back with <code>$1</code>. A rule never empties a name.
-        </p>
+
         {problem && <p className="error small">{problem}</p>}
+        {!fields.length && <p className="error small">Pick at least one kind of name.</p>}
+
+        <div className="rule-test">
+          <label className="field-label" htmlFor="re-test">
+            Try it
+          </label>
+          <input id="re-test" className="text-input" value={test} onChange={(e) => setTest(e.target.value)} placeholder="Type a name, or tap one below" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+          {tried !== null && <p className={`small ${tried === test ? 'muted' : ''}`}>{tried === test ? 'No match: stays the same.' : <>→ {tried || <i className="muted">(empty: the rule leaves it alone)</i>}</>}</p>}
+        </div>
+
         {pv && (
           <div className="rule-preview">
-            <span className="small">{pv.names ? `Changes ${plural(pv.names, 'name')} · ${plural(pv.plays, 'play')}:` : 'Nothing in your history matches this yet.'}</span>
-            <Examples p={pv} max={6} />
+            <span className="small">{pv.names ? `In your history: ${plural(pv.names, 'name')} · ${plural(pv.plays, 'play')}` : 'Nothing in your history matches.'}</span>
+            {pv.examples.map((e, i) => (
+              <button type="button" key={i} className="rule-example" onClick={() => setTest(e.from)} title="Try this one">
+                <span className="muted">{e.from}</span> → {e.to}
+                <span className="muted small">
+                  {' '}
+                  · {FIELD_LABEL[e.field].toLowerCase()} · {plural(e.plays, 'play')}
+                </span>
+              </button>
+            ))}
           </div>
         )}
-        <button className="btn primary" type="submit" disabled={!find || !!problem || busy}>
-          Add rule
-        </button>
+
+        <p className="muted small">
+          A regular expression: <code>$</code> is the end of the name, <code>\s</code> a space, <code>(…)</code> a group you can put back with <code>$1</code>. A rule never empties a name.
+        </p>
+
+        <div className="rule-actions">
+          {onDelete &&
+            (confirmDelete ? (
+              <span className="row gap">
+                <button type="button" className="btn danger" disabled={busy} onClick={() => void onDelete()}>
+                  Delete it
+                </button>
+                <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
+                  Keep
+                </button>
+              </span>
+            ) : (
+              <button type="button" className="btn danger" onClick={() => setConfirmDelete(true)}>
+                Delete
+              </button>
+            ))}
+          <span className="rule-actions-end">
+            <button type="button" className="btn" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn primary" disabled={!canSave}>
+              {busy ? 'Saving…' : rule ? 'Save' : 'Add rule'}
+            </button>
+          </span>
+        </div>
       </form>
-    </details>
+    </div>
   );
 }

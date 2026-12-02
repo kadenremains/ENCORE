@@ -25,12 +25,14 @@ import { MyPictureControls } from '../ui/MyPicture';
 import { SignInWaiting } from '../ui/SignInWaiting';
 import { measureStorage, type StorageUse } from '../lib/storageUsage';
 import { UserAvatar } from '../ui/UserAvatar';
+import { RulesTab } from './Rules';
 
 const TABS: { id: SettingsTab; label: string; icon: string; desc: string }[] = [
   { id: 'account', label: 'Account & sync', icon: '◉', desc: 'Last.fm, devices, API key' },
   { id: 'stats', label: 'Stats', icon: '≡', desc: 'Breaks, comparisons, clock' },
   { id: 'albums', label: 'Albums & singles', icon: '▣', desc: 'One-song releases, album artists' },
   { id: 'cleanup', label: 'Clean up', icon: '⌥', desc: 'Mismatched scrobbles' },
+  { id: 'rules', label: 'Rules', icon: '≈', desc: 'Rename by pattern (regex)' },
   { id: 'images', label: 'Images', icon: '◩', desc: 'Artwork and your pictures' },
   { id: 'appearance', label: 'Appearance', icon: '◐', desc: 'Palette, accent, text size' },
   { id: 'data', label: 'Data & storage', icon: '⛁', desc: 'Backups, history, caches' },
@@ -69,6 +71,7 @@ export function Settings({ tab, q }: { tab: SettingsTab; q?: string }) {
           {current.id === 'stats' && <StatsTab />}
           {current.id === 'albums' && <AlbumsTab />}
           {current.id === 'cleanup' && <CleanupTab key={q ?? ''} q={q} />}
+          {current.id === 'rules' && <RulesTab />}
           {current.id === 'images' && <ImagesTab />}
           {current.id === 'appearance' && <AppearanceTab />}
           {current.id === 'data' && <DataTab />}
