@@ -14,7 +14,7 @@ import { findBatches, tidyNames, type Garbled } from './lib/tidy';
 import { resetFriends } from './lib/friends';
 import { applyFixes, findMismatches, fineKey, fixesFor, type Fix, type Mismatch } from './lib/mismatches';
 import { artistMergeFix } from './lib/artistMerge';
-import { applyRules, sanitizeRules, type Rule } from './lib/rules';
+import { applyRules, applyRulesAfterMerges, sanitizeRules, type Rule } from './lib/rules';
 
 function loadJSON<T>(k: string, fallback: T): T {
   try {
@@ -217,9 +217,9 @@ async function loadLibraryFromDb(rowsInMemory?: StoredScrobble[]): Promise<Libra
   rows.sort((a, b) => a.ts - b.ts);
   const garbled: Garbled[] = [];
   const { rows: listened, batches } = findBatches(applyRules(tidyNames(rows, garbled), prefs.rules), getPrefs().skipBatches);
-  // rules again after the merges: a merge made before a rule existed can land on a name the rule
-  // changes ("Bleh - Single"), and the rule should still have the last word
-  const fixed = applyRules(applyFixes(listened, prefs.fixes), prefs.rules);
+  // rules again on what the merges changed: a merge made before a rule existed can land on a name
+  // the rule changes ("Bleh - Single"), and the rule should still have the last word
+  const fixed = applyRulesAfterMerges(listened, applyFixes(listened, prefs.fixes), prefs.rules);
   const lib = buildLibrary(fixed, { albumArtists, albumTrackCounts: counts, hideSingles: prefs.hideSingles, keepAlbums: new Set(prefs.keep) });
   lib.batches = batches;
   lib.garbled = garbled.reverse(); // newest first

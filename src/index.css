@@ -5021,6 +5021,42 @@ button.rule-main {
   gap: 8px;
   margin-left: auto;
 }
+.rule-mode {
+  align-self: flex-start;
+}
+.rule-search {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.rule-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--panel-2, transparent);
+}
+.rule-import {
+  width: 100%;
+  margin: 10px 0 8px;
+  resize: vertical;
+  font-size: 12px;
+}
+.rule-found {
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+.rule-found .rule-row {
+  grid-template-columns: 0 minmax(0, 1fr) auto;
+}
+.rule-tried {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 520px) {
   .rule-form {
     grid-template-columns: 1fr;

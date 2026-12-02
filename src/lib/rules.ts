@@ -27,6 +27,13 @@ export interface Rule {
   plain?: boolean;
   /** every match in a name (off: only the first) */
   replaceAll: boolean;
+  /**
+   * replace (default): find and replace in each of `fields`. split: take `fields[0]` apart with named
+   * groups, (?<artist>…) (?<track>…) (?<album>…), each setting that name ("Artist - Song" in a song name)
+   */
+  mode?: 'replace' | 'split';
+  /** once this rule changes a name, the rules below it leave that name alone */
+  stop?: boolean;
   on: boolean;
   /** set on a preset's rules */
   preset?: string;
@@ -66,86 +73,153 @@ export const PRESETS: Preset[] = [
 export const presetRules = (p: Preset, on = true): Rule[] => p.rules.map((r, i) => ({ ...r, id: `preset:${p.id}:${i}`, replaceAll: true, on, preset: p.id, at: Date.now() }));
 
 const MAX_FIND = 300;
+const GROUPS = ['artist', 'track', 'album'] as const;
 
-/** Why a pattern can't be used ('' when it can). Plain text always can. */
-export function patternProblem(find: string, plain = false): string {
+/**
+ * Why a pattern can't be used ('' when it can). Plain text always can; a split rule has to name at
+ * least one group to put somewhere.
+ */
+export function patternProblem(find: string, plain = false, mode: Rule['mode'] = 'replace'): string {
   if (!find) return 'Type what to find.';
   if (find.length > MAX_FIND) return `Keep it under ${MAX_FIND} characters.`;
-  if (plain) return '';
+  if (plain && mode !== 'split') return '';
   try {
     new RegExp(find, 'giu');
-    return '';
   } catch (e) {
     return `That pattern doesn't work: ${(e as Error).message.replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/, '')}`;
   }
+  if (mode === 'split' && !GROUPS.some((g) => find.includes(`(?<${g}>`))) return 'Name at least one group: (?<artist>…), (?<track>…) for the song, or (?<album>…).';
+  return '';
 }
 
 interface Compiled {
+  mode: 'replace' | 'split';
   fields: RuleField[];
   re: RegExp;
   /** a regular expression's replacement ($1 and so on), or, for plain text, exactly this */
   replace: string;
   plain: boolean;
   artist?: string;
+  stop: boolean;
 }
 
 const flags = (r: Pick<Rule, 'matchCase' | 'replaceAll'>) => `${r.replaceAll === false ? '' : 'g'}${r.matchCase ? '' : 'i'}u`;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const compile = (rules: Rule[] | undefined): Compiled[] =>
-  (rules ?? []).flatMap((r) =>
-    r.on && r.fields.length && !patternProblem(r.find, r.plain)
-      ? [{ fields: r.fields, re: new RegExp(r.plain ? escapeRe(r.find) : r.find, flags(r)), replace: r.replace, plain: !!r.plain, artist: r.artist || undefined }]
-      : [],
-  );
-
-/** One name through the rules for its field, in order. A rule that would empty the name is skipped. */
-function run(list: Compiled[], name: string, artist: string): string {
-  let out = name;
-  for (const c of list) {
-    if (c.artist && c.artist !== artist) continue;
-    c.re.lastIndex = 0;
-    // (plain text goes in as typed: a "$1" in it is just "$1")
-    const replaced = c.plain ? out.replace(c.re, () => c.replace) : out.replace(c.re, c.replace);
-    // only names the rule matches are touched (spacing tidied where it cut something out)
-    if (replaced === out) continue;
-    const next = replaced.replace(/\s{2,}/g, ' ').trim();
-    if (next) out = next;
+function compile(rules: Rule[] | undefined): Compiled[] {
+  const out: Compiled[] = [];
+  for (const r of rules ?? []) {
+    const mode = r.mode === 'split' ? 'split' : 'replace';
+    if (!r.on || !r.fields.length || patternProblem(r.find, r.plain, mode)) continue;
+    out.push({
+      mode,
+      fields: mode === 'split' ? r.fields.slice(0, 1) : r.fields,
+      // (a split takes the first match only: there's one name to take apart)
+      re: new RegExp(r.plain && mode !== 'split' ? escapeRe(r.find) : r.find, mode === 'split' ? flags({ ...r, replaceAll: false }) : flags(r)),
+      replace: r.replace,
+      plain: !!r.plain && mode !== 'split',
+      artist: r.artist || undefined,
+      stop: !!r.stop,
+    });
   }
   return out;
 }
 
+type Names = Record<RuleField, string>;
+const tidy = (s: string) => s.replace(/\s{2,}/g, ' ').trim();
+
+/** One replace rule on one name: the new name, or the same one (no match, or it would come out empty). */
+function replaceIn(c: Compiled, name: string): string {
+  c.re.lastIndex = 0;
+  // (plain text goes in as typed: a "$1" in it is just "$1")
+  const replaced = c.plain ? name.replace(c.re, () => c.replace) : name.replace(c.re, c.replace);
+  // only names the rule matches are touched (spacing tidied where it cut something out)
+  if (replaced === name) return name;
+  return tidy(replaced) || name;
+}
+
+/**
+ * An artist / song / album through the rules, strictly top to bottom. "Only for artist" goes by the
+ * artist as it is at that point (after any rule above changed it). A rule set to stop shields the
+ * names it changed from the rules below it. A rule never empties a name.
+ */
+function runRules(list: Compiled[], start: Names): Names {
+  const v = { ...start };
+  const done = new Set<RuleField>();
+  for (const c of list) {
+    if (c.artist && c.artist !== v.artist.toLowerCase()) continue;
+    if (c.mode === 'split') {
+      const from = c.fields[0];
+      if (done.has(from) || !v[from]) continue;
+      c.re.lastIndex = 0;
+      const groups = c.re.exec(v[from])?.groups;
+      if (!groups) continue;
+      for (const g of GROUPS) {
+        const part = groups[g] === undefined ? '' : tidy(groups[g]);
+        if (!part || done.has(g) || part === v[g]) continue;
+        v[g] = part;
+        if (c.stop) done.add(g);
+      }
+      continue;
+    }
+    for (const f of c.fields) {
+      if (done.has(f) || !v[f]) continue;
+      const next = replaceIn(c, v[f]);
+      if (next === v[f]) continue;
+      v[f] = next;
+      if (c.stop) done.add(f);
+    }
+  }
+  return v;
+}
+
 /**
  * The rows with the rules applied: new objects only where a name changes, marked with what Last.fm
- * has (so History can show "was …"). Each distinct name is worked out once, not once per play.
+ * has (so History can show "was …"). Each distinct artist / song / album combination is worked out
+ * once, not once per play.
  */
 export function applyRules(rows: StoredScrobble[], rules: Rule[] | undefined): StoredScrobble[] {
-  const all = compile(rules);
-  if (!all.length) return rows;
-  const by = { artist: all.filter((c) => c.fields.includes('artist')), album: all.filter((c) => c.fields.includes('album')), track: all.filter((c) => c.fields.includes('track')) };
-  // a scoped rule depends on the artist too; an unscoped one only on the name
-  const scoped = { artist: by.artist.some((c) => c.artist), album: by.album.some((c) => c.artist), track: by.track.some((c) => c.artist) };
-  const caches = { artist: new Map<string, string>(), album: new Map<string, string>(), track: new Map<string, string>() };
-  const get = (field: RuleField, name: string, artist: string) => {
-    if (!by[field].length || !name) return name;
-    const key = scoped[field] ? `${artist}\u0000${name}` : name;
-    let v = caches[field].get(key);
-    if (v === undefined) caches[field].set(key, (v = run(by[field], name, artist)));
-    return v;
-  };
+  const list = compile(rules);
+  if (!list.length) return rows;
+  const cache = new Map<string, Names>();
   let out: StoredScrobble[] | null = null;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    const ar = get('artist', r.ar, r.ar.toLowerCase());
-    // album and song rules scoped to an artist go by the artist's name after the artist rules
-    const a = ar.toLowerCase();
-    const al = get('album', r.al, a);
-    const tr = get('track', r.tr, a);
-    if (ar === r.ar && al === r.al && tr === r.tr) continue;
+    const key = `${r.ar}\u0000${r.tr}\u0000${r.al}`;
+    let v = cache.get(key);
+    if (!v) cache.set(key, (v = runRules(list, { artist: r.ar, track: r.tr, album: r.al })));
+    if (v.artist === r.ar && v.album === r.al && v.track === r.tr) continue;
     out ??= rows.slice();
-    out[i] = { ...r, ar, al, tr, orig: r.orig ?? { ar: r.ar, tr: r.tr, al: r.al, merged: false } };
+    out[i] = { ...r, ar: v.artist, al: v.album, tr: v.track, orig: r.orig ?? { ar: r.ar, tr: r.tr, al: r.al, merged: false } };
   }
   return out ?? rows;
+}
+
+/**
+ * Rules again after Clean up's merges, so a merge made before a rule existed can't undo it ("Bleh -
+ * Single"). Only the names a merge changed are touched: running rules twice over the rest would apply
+ * a rule like `x → xx` twice and step past "stop".
+ */
+export function applyRulesAfterMerges(before: StoredScrobble[], merged: StoredScrobble[], rules: Rule[] | undefined): StoredScrobble[] {
+  const list = compile(rules);
+  if (!list.length || merged === before) return merged;
+  const cache = new Map<string, Names>();
+  let out: StoredScrobble[] | null = null;
+  for (let i = 0; i < merged.length; i++) {
+    const m = merged[i];
+    const b = before[i];
+    if (m === b) continue;
+    const key = `${m.ar}\u0000${m.tr}\u0000${m.al}`;
+    let v = cache.get(key);
+    if (!v) cache.set(key, (v = runRules(list, { artist: m.ar, track: m.tr, album: m.al })));
+    const ar = m.ar !== b.ar ? v.artist : m.ar;
+    const tr = m.tr !== b.tr ? v.track : m.tr;
+    const al = m.al !== b.al ? v.album : m.al;
+    if (ar === m.ar && tr === m.tr && al === m.al) continue;
+    out ??= merged.slice();
+    out[i] = { ...m, ar, tr, al };
+  }
+  return out ?? merged;
 }
 
 /** Names as they are in a history, for previewing rules: per field, each distinct (artist, name) with its plays. */
@@ -170,34 +244,48 @@ export interface RulePreview {
   /** distinct (artist, name) pairs that change */
   names: number;
   plays: number;
-  /** the most-played changes, before → after */
+  /** the most-played changes, before → after ("artist: X · song: Y" for a split) */
   examples: { field: RuleField; artist: string; from: string; to: string; plays: number }[];
 }
 
-type RuleShape = Pick<Rule, 'fields' | 'find' | 'replace'> & Partial<Pick<Rule, 'artist' | 'matchCase' | 'replaceAll' | 'plain'>>;
+export type RuleShape = Pick<Rule, 'fields' | 'find' | 'replace'> & Partial<Pick<Rule, 'artist' | 'matchCase' | 'replaceAll' | 'plain' | 'mode' | 'stop'>>;
+
+const GROUP_LABEL: Record<RuleField, string> = { artist: 'artist', track: 'song', album: 'album' };
+/** What a split made of a name, in words ("artist: X · song: Y"). */
+const describeSplit = (before: Names, after: Names) =>
+  GROUPS.filter((g) => after[g] !== before[g])
+    .map((g) => `${GROUP_LABEL[g]}: ${after[g]}`)
+    .join(' · ');
 
 /** What one rule would change in a history (on its own, ignoring the other rules). */
 export function previewRule(index: NameIndex, rule: RuleShape, examples = 8): RulePreview {
-  const [c] = compile([{ ...rule, replaceAll: rule.replaceAll !== false, id: '', on: true, at: 0 }]);
-  if (!c) return { names: 0, plays: 0, examples: [] };
+  const list = compile([{ ...rule, replaceAll: rule.replaceAll !== false, id: '', on: true, at: 0 }]);
+  if (!list.length) return { names: 0, plays: 0, examples: [] };
   const hits: RulePreview['examples'] = [];
   let plays = 0;
-  for (const field of rule.fields) {
+  for (const field of list[0].fields) {
     for (const x of index[field]) {
-      const to = run([c], x.name, x.artist.toLowerCase());
-      if (to === x.name) continue;
+      // the name in its own field, with the artist it's by (for "only for artist", and splits)
+      const before: Names = { artist: x.artist, track: '', album: '', [field]: x.name };
+      const after = runRules(list, before);
+      if (GROUPS.every((g) => after[g] === before[g])) continue;
       plays += x.plays;
-      hits.push({ field, artist: x.artist, from: x.name, to, plays: x.plays });
+      hits.push({ field, artist: x.artist, from: x.name, to: list[0].mode === 'split' ? describeSplit(before, after) : after[field], plays: x.plays });
     }
   }
   hits.sort((a, b) => b.plays - a.plays);
   return { names: hits.length, plays, examples: hits.slice(0, examples) };
 }
 
-/** One name through one rule, for trying a rule out ('' pattern or a broken one: unchanged). */
+/** One name through one rule, for trying a rule out: the new name, or for a split what it becomes. */
 export function tryRule(rule: RuleShape, text: string): string {
-  const [c] = compile([{ ...rule, replaceAll: rule.replaceAll !== false, fields: ['track'], artist: undefined, id: '', on: true, at: 0 }]);
-  return c ? run([c], text, '') : text;
+  const list = compile([{ ...rule, replaceAll: rule.replaceAll !== false, fields: rule.fields.length ? rule.fields : ['track'], artist: undefined, id: '', on: true, at: 0 }]);
+  if (!list.length) return text;
+  const field = list[0].fields[0];
+  const before: Names = { artist: '', track: '', album: '', [field]: text };
+  const after = runRules(list, before);
+  if (list[0].mode === 'split') return GROUPS.every((g) => after[g] === before[g]) ? text : describeSplit(before, after);
+  return after[field];
 }
 
 const FIELDS: RuleField[] = ['track', 'album', 'artist'];
@@ -222,6 +310,8 @@ export function sanitizeRules(v: unknown): Rule[] {
       ...(typeof x.artist === 'string' && x.artist ? { artist: x.artist.toLowerCase() } : {}),
       ...(x.matchCase === true ? { matchCase: true } : {}),
       ...(x.plain === true ? { plain: true } : {}),
+      ...(x.mode === 'split' ? { mode: 'split' as const } : {}),
+      ...(x.stop === true ? { stop: true } : {}),
       replaceAll: x.replaceAll !== false,
       on: x.on,
       ...(typeof x.preset === 'string' ? { preset: x.preset } : {}),
@@ -230,3 +320,72 @@ export function sanitizeRules(v: unknown): Rule[] {
   }
   return out;
 }
+
+/* ---------------- import / export ---------------- */
+
+/** Your own rules (not presets) as text to keep or move: Encore's format. */
+export const exportRules = (rules: Rule[]) =>
+  JSON.stringify(
+    rules.filter((r) => !r.preset).map(({ id: _id, at: _at, preset: _preset, ...r }) => r),
+    null,
+    2,
+  );
+
+const FIELD_NAMES: Record<string, RuleField> = { track: 'track', title: 'track', song: 'track', name: 'track', album: 'album', artist: 'artist', albumartist: 'artist', album_artist: 'artist' };
+
+/**
+ * Rules from pasted text: Encore's own export, or the shape other scrobblers' regex exports commonly
+ * use (`pattern` / `replacement`, `fields` like title / album / artist / albumArtist, `caseSensitive`,
+ * `replaceAll`). Also takes `{ rules: [...] }` or `{ edits: [...] }`. Returns what it understood,
+ * and how many entries it couldn't use.
+ */
+export function importRules(text: string): { rules: Rule[]; skipped: number } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { rules: [], skipped: 0 };
+  }
+  const list = Array.isArray(data) ? data : ((data as { rules?: unknown[]; edits?: unknown[] })?.rules ?? (data as { edits?: unknown[] })?.edits ?? []);
+  if (!Array.isArray(list)) return { rules: [], skipped: 0 };
+  const now = Date.now();
+  const rules: Rule[] = [];
+  let skipped = 0;
+  list.forEach((raw, i) => {
+    const x = raw as Record<string, unknown>;
+    const find = typeof x?.find === 'string' ? x.find : typeof x?.pattern === 'string' ? x.pattern : typeof x?.search === 'string' ? x.search : '';
+    const replace = typeof x?.replace === 'string' ? x.replace : typeof x?.replacement === 'string' ? x.replacement : '';
+    const named = (Array.isArray(x?.fields) ? x.fields : typeof x?.field === 'string' ? [x.field] : []).map((f) => FIELD_NAMES[String(f).toLowerCase().replace(/\s+/g, '')]).filter(Boolean);
+    const [rule] = sanitizeRules([
+      {
+        id: `rule:${now.toString(36)}:${i}`,
+        name: typeof x?.name === 'string' ? x.name : undefined,
+        fields: named.length ? named : ['track'],
+        find,
+        replace,
+        artist: typeof x?.artist === 'string' ? x.artist : undefined,
+        matchCase: x?.matchCase === true || x?.caseSensitive === true,
+        plain: x?.plain === true || x?.regex === false,
+        mode: x?.mode === 'split' || x?.mode === 'extract' ? 'split' : 'replace',
+        stop: x?.stop === true || x?.continueMatching === false,
+        replaceAll: x?.replaceAll !== false,
+        on: x?.on !== false && x?.enabled !== false,
+        at: now,
+      },
+    ]);
+    if (rule && !patternProblem(rule.find, rule.plain, rule.mode)) rules.push(rule);
+    else skipped++;
+  });
+  return { rules, skipped };
+}
+
+/** Two rules that do exactly the same thing (for skipping duplicates on import). */
+export const sameRule = (a: Rule, b: Rule) =>
+  a.find === b.find &&
+  a.replace === b.replace &&
+  [...a.fields].sort().join() === [...b.fields].sort().join() &&
+  (a.artist ?? '') === (b.artist ?? '') &&
+  !!a.matchCase === !!b.matchCase &&
+  !!a.plain === !!b.plain &&
+  (a.mode ?? 'replace') === (b.mode ?? 'replace') &&
+  a.replaceAll === b.replaceAll;

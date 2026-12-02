@@ -7,7 +7,7 @@ import { applyFixes, type Fix } from './mismatches';
 import { tidyNames } from './tidy';
 import { bumpSettings } from './changes';
 import type { StoredScrobble, UserInfo } from './types';
-import { applyRules, type Rule } from './rules';
+import { applyRules, applyRulesAfterMerges, type Rule } from './rules';
 
 /**
  * Friends and anyone you look up. Last.fm profiles are public, so nothing is asked of them: their
@@ -381,7 +381,8 @@ export async function friendLibrary(name: string, fixes: Fix[] | undefined, rule
   if (!chunks.length) return null;
   const rows: StoredScrobble[] = [];
   for (const c of chunks.sort((a, b) => a.k - b.k)) unpack(c, rows);
-  const lib = buildLibrary(applyRules(applyFixes(applyRules(tidyNames(rows), rules), fixes), rules), {});
+  const ruled = applyRules(tidyNames(rows), rules);
+  const lib = buildLibrary(applyRulesAfterMerges(ruled, applyFixes(ruled, fixes), rules), {});
   libs.set(u, { fixes: sig, lib });
   return lib;
 }
