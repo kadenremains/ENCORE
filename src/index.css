@@ -5021,9 +5021,6 @@ button.rule-main {
   gap: 8px;
   margin-left: auto;
 }
-.rule-mode {
-  align-self: flex-start;
-}
 .rule-search {
   width: 100%;
   margin-bottom: 8px;

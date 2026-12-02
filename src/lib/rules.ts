@@ -27,11 +27,6 @@ export interface Rule {
   plain?: boolean;
   /** every match in a name (off: only the first) */
   replaceAll: boolean;
-  /**
-   * replace (default): find and replace in each of `fields`. split: take `fields[0]` apart with named
-   * groups, (?<artist>…) (?<track>…) (?<album>…), each setting that name ("Artist - Song" in a song name)
-   */
-  mode?: 'replace' | 'split';
   /** once this rule changes a name, the rules below it leave that name alone */
   stop?: boolean;
   on: boolean;
@@ -73,27 +68,21 @@ export const PRESETS: Preset[] = [
 export const presetRules = (p: Preset, on = true): Rule[] => p.rules.map((r, i) => ({ ...r, id: `preset:${p.id}:${i}`, replaceAll: true, on, preset: p.id, at: Date.now() }));
 
 const MAX_FIND = 300;
-const GROUPS = ['artist', 'track', 'album'] as const;
 
-/**
- * Why a pattern can't be used ('' when it can). Plain text always can; a split rule has to name at
- * least one group to put somewhere.
- */
-export function patternProblem(find: string, plain = false, mode: Rule['mode'] = 'replace'): string {
+/** Why a pattern can't be used ('' when it can). Plain text always can. */
+export function patternProblem(find: string, plain = false): string {
   if (!find) return 'Type what to find.';
   if (find.length > MAX_FIND) return `Keep it under ${MAX_FIND} characters.`;
-  if (plain && mode !== 'split') return '';
+  if (plain) return '';
   try {
     new RegExp(find, 'giu');
   } catch (e) {
     return `That pattern doesn't work: ${(e as Error).message.replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/, '')}`;
   }
-  if (mode === 'split' && !GROUPS.some((g) => find.includes(`(?<${g}>`))) return 'Name at least one group: (?<artist>…), (?<track>…) for the song, or (?<album>…).';
   return '';
 }
 
 interface Compiled {
-  mode: 'replace' | 'split';
   fields: RuleField[];
   re: RegExp;
   /** a regular expression's replacement ($1 and so on), or, for plain text, exactly this */
@@ -109,15 +98,12 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function compile(rules: Rule[] | undefined): Compiled[] {
   const out: Compiled[] = [];
   for (const r of rules ?? []) {
-    const mode = r.mode === 'split' ? 'split' : 'replace';
-    if (!r.on || !r.fields.length || patternProblem(r.find, r.plain, mode)) continue;
+    if (!r.on || !r.fields.length || patternProblem(r.find, r.plain)) continue;
     out.push({
-      mode,
-      fields: mode === 'split' ? r.fields.slice(0, 1) : r.fields,
-      // (a split takes the first match only: there's one name to take apart)
-      re: new RegExp(r.plain && mode !== 'split' ? escapeRe(r.find) : r.find, mode === 'split' ? flags({ ...r, replaceAll: false }) : flags(r)),
+      fields: r.fields,
+      re: new RegExp(r.plain ? escapeRe(r.find) : r.find, flags(r)),
       replace: r.replace,
-      plain: !!r.plain && mode !== 'split',
+      plain: !!r.plain,
       artist: r.artist || undefined,
       stop: !!r.stop,
     });
@@ -148,20 +134,6 @@ function runRules(list: Compiled[], start: Names): Names {
   const done = new Set<RuleField>();
   for (const c of list) {
     if (c.artist && c.artist !== v.artist.toLowerCase()) continue;
-    if (c.mode === 'split') {
-      const from = c.fields[0];
-      if (done.has(from) || !v[from]) continue;
-      c.re.lastIndex = 0;
-      const groups = c.re.exec(v[from])?.groups;
-      if (!groups) continue;
-      for (const g of GROUPS) {
-        const part = groups[g] === undefined ? '' : tidy(groups[g]);
-        if (!part || done.has(g) || part === v[g]) continue;
-        v[g] = part;
-        if (c.stop) done.add(g);
-      }
-      continue;
-    }
     for (const f of c.fields) {
       if (done.has(f) || !v[f]) continue;
       const next = replaceIn(c, v[f]);
@@ -244,18 +216,11 @@ export interface RulePreview {
   /** distinct (artist, name) pairs that change */
   names: number;
   plays: number;
-  /** the most-played changes, before → after ("artist: X · song: Y" for a split) */
+  /** the most-played changes, before → after */
   examples: { field: RuleField; artist: string; from: string; to: string; plays: number }[];
 }
 
-export type RuleShape = Pick<Rule, 'fields' | 'find' | 'replace'> & Partial<Pick<Rule, 'artist' | 'matchCase' | 'replaceAll' | 'plain' | 'mode' | 'stop'>>;
-
-const GROUP_LABEL: Record<RuleField, string> = { artist: 'artist', track: 'song', album: 'album' };
-/** What a split made of a name, in words ("artist: X · song: Y"). */
-const describeSplit = (before: Names, after: Names) =>
-  GROUPS.filter((g) => after[g] !== before[g])
-    .map((g) => `${GROUP_LABEL[g]}: ${after[g]}`)
-    .join(' · ');
+export type RuleShape = Pick<Rule, 'fields' | 'find' | 'replace'> & Partial<Pick<Rule, 'artist' | 'matchCase' | 'replaceAll' | 'plain' | 'stop'>>;
 
 /** What one rule would change in a history (on its own, ignoring the other rules). */
 export function previewRule(index: NameIndex, rule: RuleShape, examples = 8): RulePreview {
@@ -265,27 +230,24 @@ export function previewRule(index: NameIndex, rule: RuleShape, examples = 8): Ru
   let plays = 0;
   for (const field of list[0].fields) {
     for (const x of index[field]) {
-      // the name in its own field, with the artist it's by (for "only for artist", and splits)
+      // the name in its own field, with the artist it's by (for "only for artist")
       const before: Names = { artist: x.artist, track: '', album: '', [field]: x.name };
       const after = runRules(list, before);
-      if (GROUPS.every((g) => after[g] === before[g])) continue;
+      if (after[field] === before[field]) continue;
       plays += x.plays;
-      hits.push({ field, artist: x.artist, from: x.name, to: list[0].mode === 'split' ? describeSplit(before, after) : after[field], plays: x.plays });
+      hits.push({ field, artist: x.artist, from: x.name, to: after[field], plays: x.plays });
     }
   }
   hits.sort((a, b) => b.plays - a.plays);
   return { names: hits.length, plays, examples: hits.slice(0, examples) };
 }
 
-/** One name through one rule, for trying a rule out: the new name, or for a split what it becomes. */
+/** One name through one rule, for trying a rule out: the new name. */
 export function tryRule(rule: RuleShape, text: string): string {
   const list = compile([{ ...rule, replaceAll: rule.replaceAll !== false, fields: rule.fields.length ? rule.fields : ['track'], artist: undefined, id: '', on: true, at: 0 }]);
   if (!list.length) return text;
   const field = list[0].fields[0];
-  const before: Names = { artist: '', track: '', album: '', [field]: text };
-  const after = runRules(list, before);
-  if (list[0].mode === 'split') return GROUPS.every((g) => after[g] === before[g]) ? text : describeSplit(before, after);
-  return after[field];
+  return runRules(list, { artist: '', track: '', album: '', [field]: text })[field];
 }
 
 const FIELDS: RuleField[] = ['track', 'album', 'artist'];
@@ -297,8 +259,10 @@ const FIELDS: RuleField[] = ['track', 'album', 'artist'];
 export function sanitizeRules(v: unknown): Rule[] {
   if (!Array.isArray(v)) return [];
   const out: Rule[] = [];
-  for (const x of v.slice(0, 200) as (Partial<Rule> & { field?: unknown })[]) {
+  for (const x of v.slice(0, 200) as (Partial<Rule> & { field?: unknown; mode?: unknown })[]) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.find !== 'string' || typeof x.replace !== 'string' || typeof x.on !== 'boolean') continue;
+    // (split rules existed briefly; Clean up points those names out instead)
+    if (x.mode === 'split') continue;
     const fields = (Array.isArray(x.fields) ? x.fields : [x.field]).filter((f): f is RuleField => FIELDS.includes(f as RuleField));
     if (!fields.length) continue;
     out.push({
@@ -310,7 +274,6 @@ export function sanitizeRules(v: unknown): Rule[] {
       ...(typeof x.artist === 'string' && x.artist ? { artist: x.artist.toLowerCase() } : {}),
       ...(x.matchCase === true ? { matchCase: true } : {}),
       ...(x.plain === true ? { plain: true } : {}),
-      ...(x.mode === 'split' ? { mode: 'split' as const } : {}),
       ...(x.stop === true ? { stop: true } : {}),
       replaceAll: x.replaceAll !== false,
       on: x.on,
@@ -356,7 +319,9 @@ export function importRules(text: string): { rules: Rule[]; skipped: number } {
     const find = typeof x?.find === 'string' ? x.find : typeof x?.pattern === 'string' ? x.pattern : typeof x?.search === 'string' ? x.search : '';
     const replace = typeof x?.replace === 'string' ? x.replace : typeof x?.replacement === 'string' ? x.replacement : '';
     const named = (Array.isArray(x?.fields) ? x.fields : typeof x?.field === 'string' ? [x.field] : []).map((f) => FIELD_NAMES[String(f).toLowerCase().replace(/\s+/g, '')]).filter(Boolean);
-    const [rule] = sanitizeRules([
+    // rules that take one name apart into several aren't something Encore does
+    const splits = x?.mode === 'split' || x?.mode === 'extract';
+    const [rule] = splits ? [] : sanitizeRules([
       {
         id: `rule:${now.toString(36)}:${i}`,
         name: typeof x?.name === 'string' ? x.name : undefined,
@@ -366,14 +331,13 @@ export function importRules(text: string): { rules: Rule[]; skipped: number } {
         artist: typeof x?.artist === 'string' ? x.artist : undefined,
         matchCase: x?.matchCase === true || x?.caseSensitive === true,
         plain: x?.plain === true || x?.regex === false,
-        mode: x?.mode === 'split' || x?.mode === 'extract' ? 'split' : 'replace',
         stop: x?.stop === true || x?.continueMatching === false,
         replaceAll: x?.replaceAll !== false,
         on: x?.on !== false && x?.enabled !== false,
         at: now,
       },
     ]);
-    if (rule && !patternProblem(rule.find, rule.plain, rule.mode)) rules.push(rule);
+    if (rule && !patternProblem(rule.find, rule.plain)) rules.push(rule);
     else skipped++;
   });
   return { rules, skipped };
@@ -387,5 +351,4 @@ export const sameRule = (a: Rule, b: Rule) =>
   (a.artist ?? '') === (b.artist ?? '') &&
   !!a.matchCase === !!b.matchCase &&
   !!a.plain === !!b.plain &&
-  (a.mode ?? 'replace') === (b.mode ?? 'replace') &&
   a.replaceAll === b.replaceAll;

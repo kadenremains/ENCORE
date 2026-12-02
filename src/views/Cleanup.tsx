@@ -6,6 +6,7 @@ import { entityPath, routePath } from '../router';
 import { KIND_LABEL, TAG_LABEL, isObviousSingle, lastfmLibraryUrl, matchesSearch, mismatchesFor, openMismatches, type Fix, type Mismatch, type MismatchKind, type Variant } from '../lib/mismatches';
 import type { EntityKind } from '../lib/types';
 import { nameDiff, type NameDiff } from '../lib/nameDiff';
+import { findArtistInSong } from '../lib/artistInSong';
 
 const yearSpan = (v: Variant) => {
   const a = new Date(v.first * 1000).getFullYear();
@@ -56,6 +57,7 @@ export function CleanupTab({ q: initialQ }: { q?: string }) {
   return (
     <>
       <GarbledGroup lastfmUser={lastfmUser} />
+      <ArtistInSongGroup lastfmUser={lastfmUser} needle={needle} />
       <section className="panel-box settings-group">
         <div className="panel-box-head">
           <h3>Mismatched scrobbles</h3>
@@ -186,6 +188,62 @@ function GarbledGroup({ lastfmUser }: { lastfmUser: string }) {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/** Songs named "Artist - Song" (YouTube-style scrobbles): pointed out to fix on Last.fm, nothing changed here. */
+function ArtistInSongGroup({ lastfmUser, needle }: { lastfmUser: string; needle: string }) {
+  const lib = useApp((s) => s.lib);
+  const found = useMemo(() => (lib ? findArtistInSong(lib) : []), [lib]);
+  const [limit, setLimit] = useState(10);
+  if (!found.length) return null;
+  const list = needle ? found.filter((f) => `${f.artist} ${f.song}`.toLowerCase().includes(needle)) : found;
+  return (
+    <section className="panel-box settings-group">
+      <div className="panel-box-head">
+        <h3>Artist in the song name</h3>
+        <div className="panel-box-right muted small">{plural(found.length, 'song')}</div>
+      </div>
+      <p className="muted small settings-desc">
+        Songs scrobbled as “Artist - Song”, usually from YouTube, so they count as a different song (and sometimes a different artist). Encore leaves them as they are; fix them on Last.fm{lastfmUser ? ' (Last.fm ↗ opens each one)' : ''}, then “Check for Last.fm edits” clears them from this list.
+      </p>
+      {!list.length ? (
+        <p className="empty">Nothing here matches “{needle}”.</p>
+      ) : (
+        <ol className="garbled-list">
+          {list.slice(0, limit).map((f) => (
+            <li key={`${f.artist}|${f.song}`}>
+              <div className="garbled-main small">
+                <div>
+                  <span className="muted">Song </span>
+                  <a href={entityPath('track', f.song, f.artist)}>{f.song}</a>
+                </div>
+                <div>
+                  <span className="muted">Artist </span>
+                  {f.artist}
+                </div>
+                <div>
+                  <span className="muted">Probably </span>
+                  <b>{f.guess.song}</b> by <b>{f.guess.artist}</b>
+                  {f.guess.tag && <span className="muted"> (without “{f.guess.tag}”)</span>}
+                </div>
+                <div className="muted">{plural(f.plays, 'play')}</div>
+              </div>
+              {lastfmUser && (
+                <a className="btn small ghost" href={lastfmLibraryUrl(lastfmUser, f.lastfm.artist, undefined, f.lastfm.song)} target="_blank" rel="noreferrer">
+                  Last.fm ↗
+                </a>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {list.length > limit && (
+        <button className="more" onClick={() => setLimit(limit + 25)}>
+          Show more · {fmtNum(list.length - limit)} left
+        </button>
+      )}
     </section>
   );
 }

@@ -11,7 +11,6 @@ import { rulesInTime, useRuleCheck } from './useRuleCheck';
 const FIELD_LABEL: Record<RuleField, string> = { track: 'Song', album: 'Album', artist: 'Artist' };
 const FIELD_ORDER: RuleField[] = ['track', 'album', 'artist'];
 const plural = (n: number, w: string) => `${fmtNum(n)} ${w}${n === 1 ? '' : 's'}`;
-const SPLIT_EXAMPLE = '^(?<artist>.+?) - (?<track>.+?)( \\(Official (Music )?(Video|Audio)\\))?$';
 
 /** Your history's names as they are before any rule, for counts and previews (re-read when the history changes). */
 function useNameIndex(): NameIndex | null {
@@ -36,7 +35,7 @@ const sumPreviews = (list: RulePreview[]): RulePreview => ({
 const countText = (pv: RulePreview | null) => (pv ? (pv.plays ? plural(pv.plays, 'play') : 'no matches') : '…');
 
 /**
- * Settings → Rules: find-and-replace (or split) on names with regular expressions or plain text, run
+ * Settings → Rules: find-and-replace on names with regular expressions or plain text, run
  * top to bottom over every play, old and new (only in Encore). A plain list like a scrobbler's regex
  * edits; new rules and edits open in a pop-up.
  */
@@ -188,43 +187,34 @@ function PresetRow({ preset, on, index, busy, onToggle }: { preset: (typeof PRES
 }
 
 /** What a rule's options are, in short. */
-function Chips({ rule }: { rule: Pick<Rule, 'fields' | 'artist' | 'matchCase' | 'replaceAll' | 'plain' | 'mode' | 'stop'> }) {
-  const split = rule.mode === 'split';
+function Chips({ rule }: { rule: Pick<Rule, 'fields' | 'artist' | 'matchCase' | 'replaceAll' | 'plain' | 'stop'> }) {
   return (
     <span className="rule-chips">
-      {split && <span className="rule-chip">split {FIELD_LABEL[rule.fields[0]].toLowerCase()}</span>}
-      {!split &&
-        FIELD_ORDER.filter((f) => rule.fields.includes(f)).map((f) => (
+      {FIELD_ORDER.filter((f) => rule.fields.includes(f)).map((f) => (
           <span key={f} className="rule-chip">
             {FIELD_LABEL[f]}
           </span>
         ))}
       {rule.artist && <span className="rule-chip">only {rule.artist}</span>}
-      {rule.plain && !split && <span className="rule-chip">plain text</span>}
+      {rule.plain && <span className="rule-chip">plain text</span>}
       {rule.matchCase && <span className="rule-chip">Aa</span>}
-      {rule.replaceAll === false && !split && <span className="rule-chip">first only</span>}
+      {rule.replaceAll === false && <span className="rule-chip">first only</span>}
       {rule.stop && <span className="rule-chip">stop</span>}
     </span>
   );
 }
 
-function Pattern({ rule }: { rule: Pick<Rule, 'find' | 'replace' | 'mode'> }) {
+function Pattern({ rule }: { rule: Pick<Rule, 'find' | 'replace'> }) {
   return (
     <code className="rule-pattern">
-      {rule.find}
-      {rule.mode !== 'split' && (
-        <>
-          {' '}
-          <span className="muted">→</span> {rule.replace === '' ? <i className="muted">(nothing)</i> : rule.replace}
-        </>
-      )}
+      {rule.find} <span className="muted">→</span> {rule.replace === '' ? <i className="muted">(nothing)</i> : rule.replace}
     </code>
   );
 }
 
 function RuleRow({ rule, index, busy, first, last, onToggle, onMove, onEdit }: { rule: Rule; index: NameIndex | null; busy: boolean; first: boolean; last: boolean; onToggle: (on: boolean) => void; onMove: (by: -1 | 1) => void; onEdit: () => void }) {
   const pv = useMemo(() => (index ? previewRule(index, rule, 0) : null), [index, rule]);
-  const broken = patternProblem(rule.find, rule.plain, rule.mode);
+  const broken = patternProblem(rule.find, rule.plain);
   return (
     <li className={`rule-row ${rule.on ? '' : 'off'}`}>
       <input type="checkbox" checked={rule.on} disabled={busy} aria-label="On" onChange={(e) => onToggle(e.target.checked)} />
@@ -258,7 +248,6 @@ function Change({ from, to }: { from: string; to: string }) {
 function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelete }: { rule: Rule | null; copyOf?: Rule; index: NameIndex | null; onClose: () => void; onSave: (r: Rule) => Promise<void>; onDuplicate?: () => void; onDelete?: () => Promise<void> }) {
   const from = rule ?? copyOf ?? null;
   const [name, setName] = useState(copyOf ? `${copyOf.name ?? copyOf.find} (copy)`.slice(0, 100) : (rule?.name ?? ''));
-  const [mode, setMode] = useState<'replace' | 'split'>(from?.mode === 'split' ? 'split' : 'replace');
   const [find, setFind] = useState(from?.find ?? '');
   const [replace, setReplace] = useState(from?.replace ?? '');
   const [fields, setFields] = useState<RuleField[]>(from?.fields ?? ['album']);
@@ -277,12 +266,10 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const split = mode === 'split';
-  const useFields = split ? fields.slice(0, 1) : fields;
   const scope = artist.trim().toLowerCase();
-  const plain = !regex && !split;
-  const problem = find ? patternProblem(find, plain, mode) : '';
-  const shape: RuleShape | null = find && !problem && useFields.length ? { fields: useFields, find, replace: split ? '' : replace, artist: scope || undefined, matchCase, replaceAll: split ? false : replaceAll, plain, mode, stop } : null;
+  const plain = !regex;
+  const problem = find ? patternProblem(find, plain) : '';
+  const shape: RuleShape | null = find && !problem && fields.length ? { fields, find, replace, artist: scope || undefined, matchCase, replaceAll, plain, stop } : null;
   const check = useRuleCheck(index, shape, test);
   const current = shape ? JSON.stringify([shape, test]) : '';
   const fresh = check.checked === current;
@@ -297,15 +284,14 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
       await onSave({
         id: rule?.id ?? `rule:${Date.now().toString(36)}`,
         ...(name.trim() ? { name: name.trim() } : {}),
-        fields: useFields,
+        fields,
         find,
-        replace: split ? '' : replace,
+        replace,
         ...(scope ? { artist: scope } : {}),
         ...(matchCase ? { matchCase: true } : {}),
         ...(plain ? { plain: true } : {}),
-        ...(split ? { mode: 'split' as const } : {}),
         ...(stop ? { stop: true } : {}),
-        replaceAll: split ? false : replaceAll,
+        replaceAll,
         on: rule?.on ?? true,
         at: rule?.at ?? Date.now(),
       });
@@ -332,29 +318,11 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
           </button>
         </div>
 
-        <div className="seg rule-mode" role="group" aria-label="Kind of rule">
-          <button type="button" aria-pressed={!split} onClick={() => setMode('replace')}>
-            Replace
-          </button>
-          <button
-            type="button"
-            aria-pressed={split}
-            onClick={() => {
-              setMode('split');
-              // a new one: song names, where YouTube-style "Artist - Song" turns up
-              setFields([find ? (fields[0] ?? 'track') : 'track']);
-              if (!find) setFind(SPLIT_EXAMPLE);
-            }}
-          >
-            Split into fields
-          </button>
-        </div>
-
         <div className="rule-form">
           <label className="field-label" htmlFor="re-name">
             Name <span className="muted">(optional)</span>
           </label>
-          <input id="re-name" className="text-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={split ? 'Artist - Song from YouTube' : 'Drop “ - Single”'} maxLength={100} />
+          <input id="re-name" className="text-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Drop “ - Single”" maxLength={100} />
 
           <label className="field-label" htmlFor="re-find">
             Find
@@ -364,37 +332,26 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
             className="text-input mono"
             value={find}
             onChange={(e) => setFind(e.target.value)}
-            placeholder={split ? SPLIT_EXAMPLE : regex ? '\\s*-\\s*Single$' : ' - Single'}
+            placeholder={regex ? '\\s*-\\s*Single$' : ' - Single'}
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
             autoFocus={!rule}
           />
 
-          {!split && (
-            <>
-              <label className="field-label" htmlFor="re-replace">
-                Replace with
-              </label>
-              <input id="re-replace" className="text-input mono" value={replace} onChange={(e) => setReplace(e.target.value)} placeholder="(nothing)" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-            </>
-          )}
+          <label className="field-label" htmlFor="re-replace">
+            Replace with
+          </label>
+          <input id="re-replace" className="text-input mono" value={replace} onChange={(e) => setReplace(e.target.value)} placeholder="(nothing)" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
 
-          <span className="field-label">{split ? 'Look in' : 'Apply to'}</span>
+          <span className="field-label">Apply to</span>
           <span className="rule-checks">
-            {FIELD_ORDER.map((f) =>
-              split ? (
-                <label key={f}>
-                  <input type="radio" name="re-source" checked={fields[0] === f} onChange={() => setFields([f])} />
-                  {FIELD_LABEL[f]} names
-                </label>
-              ) : (
-                <label key={f}>
-                  <input type="checkbox" checked={fields.includes(f)} onChange={(e) => setFields(e.target.checked ? FIELD_ORDER.filter((x) => x === f || fields.includes(x)) : fields.filter((x) => x !== f))} />
-                  {FIELD_LABEL[f]} names
-                </label>
-              ),
-            )}
+            {FIELD_ORDER.map((f) => (
+              <label key={f}>
+                <input type="checkbox" checked={fields.includes(f)} onChange={(e) => setFields(e.target.checked ? FIELD_ORDER.filter((x) => x === f || fields.includes(x)) : fields.filter((x) => x !== f))} />
+                {FIELD_LABEL[f]} names
+              </label>
+            ))}
           </span>
 
           <label className="field-label" htmlFor="re-artist">
@@ -404,22 +361,18 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
 
           <span className="field-label">Options</span>
           <span className="rule-checks">
-            {!split && (
-              <label>
-                <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />
-                Regular expression
-              </label>
-            )}
+            <label>
+              <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />
+              Regular expression
+            </label>
             <label>
               <input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} />
               Match capitals
             </label>
-            {!split && (
-              <label>
-                <input type="checkbox" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} />
-                Replace all matches
-              </label>
-            )}
+            <label>
+              <input type="checkbox" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} />
+              Replace all matches
+            </label>
             <label>
               <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />
               Stop here when it changes a name
@@ -428,7 +381,7 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
         </div>
 
         {problem && <p className="error small">{problem}</p>}
-        {!useFields.length && <p className="error small">Pick at least one kind of name.</p>}
+        {!fields.length && <p className="error small">Pick at least one kind of name.</p>}
         {check.state === 'slow' && fresh && (
           <p className="error small rule-slow">This pattern is too slow on your names (it would freeze Encore), so it can’t be saved. Make it more specific: nested repeats like (a+)+ or several .* in a row are the usual cause.</p>
         )}
@@ -439,7 +392,7 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
           </label>
           <input id="re-test" className="text-input" value={test} onChange={(e) => setTest(e.target.value)} placeholder="Type a name, or tap one below" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           {test && ok && check.tried !== null && (
-            <p className="small rule-tried">{check.tried === test ? <span className="muted">No match: stays the same.</span> : <>→ {split ? check.tried : <Change from={test} to={check.tried} />}</>}</p>
+            <p className="small rule-tried">{check.tried === test ? <span className="muted">No match: stays the same.</span> : <>→ <Change from={test} to={check.tried} /></>}</p>
           )}
         </div>
 
@@ -449,7 +402,7 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
             {pv && <span className="small">{pv.names ? `In your history: ${plural(pv.names, 'name')} · ${plural(pv.plays, 'play')}` : 'Nothing in your history matches.'}</span>}
             {pv?.examples.map((e, i) => (
               <button type="button" key={i} className="rule-example" onClick={() => setTest(e.from)} title="Try this one">
-                <span className="muted">{e.from}</span> → {split ? e.to : <Change from={e.from} to={e.to} />}
+                <span className="muted">{e.from}</span> → <Change from={e.from} to={e.to} />
                 <span className="muted small">
                   {' '}
                   · {FIELD_LABEL[e.field].toLowerCase()} · {plural(e.plays, 'play')}
@@ -460,12 +413,7 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
         )}
 
         <p className="muted small">
-          {split ? (
-            <>
-              A regular expression with named groups: <code>(?&lt;artist&gt;…)</code>, <code>(?&lt;track&gt;…)</code> for the song, <code>(?&lt;album&gt;…)</code>. When it matches, each group sets that name; the
-              rest stay as they are.
-            </>
-          ) : regex ? (
+          {regex ? (
             <>
               A regular expression: <code>$</code> is the end of the name, <code>\s</code> a space, <code>(…)</code> a group you can put back with <code>$1</code>.
             </>
