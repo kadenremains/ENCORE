@@ -565,7 +565,7 @@ function EmptyNote({ p }: { p: Pal }) {
 function TopListView({ ctx, b }: { ctx: RenderCtx; b: TopListBlock }) {
   const p = palette(ctx, b);
   const { stats } = blockRange(ctx, b);
-  const items = stats.top(b.entity, b.count, { discoveriesOnly: b.discoveries, offset: b.offset });
+  const items = stats.top(b.entity, b.count, { discoveriesOnly: b.discoveries, offset: b.offset, hideArtists: b.hideArtists });
   const { w, h } = innerSize(b);
   if (!items.length) return <EmptyNote p={p} />;
   const props = { items, b, p, w, h, count: b.count };
@@ -592,13 +592,13 @@ function TopListView({ ctx, b }: { ctx: RenderCtx; b: TopListBlock }) {
 function LeaderboardView({ ctx, b }: { ctx: RenderCtx; b: LeaderboardBlock }) {
   const p = palette(ctx, b);
   const { spec, stats } = blockRange(ctx, b);
-  const items = stats.top(b.entity, b.count);
+  const items = stats.top(b.entity, b.count, { hideArtists: b.hideArtists });
   const { w, h } = innerSize(b);
   if (!items.length) return <EmptyNote p={p} />;
   let prev: RangeStats | null = null;
   if (b.compare === 'previous') prev = getStats(ctx.lib, compareRange(spec, stats.range, 'previous') ?? previousRange(spec, stats.range));
   else if (b.compare === 'custom' && b.compareRange) prev = getStats(ctx.lib, resolveRange(b.compareRange));
-  const prevMap = prev?.rankMap(b.entity);
+  const prevMap = prev?.rankMap(b.entity, b.hideArtists);
   const n = Math.max(1, b.count);
   const rowH = h / (n + 0.16 * (n - 1));
   const gap = rowH * 0.16;

@@ -227,6 +227,8 @@ export interface TopListBlock extends BlockBase {
   discoveries: boolean;
   count: number;
   offset: number;
+  /** Artists left out of the list (everything by them, for albums/songs); the rest move up. */
+  hideArtists?: string[];
   layout: ListLayout;
   columns: number;
   showImages: boolean;
@@ -244,6 +246,8 @@ export interface LeaderboardBlock extends BlockBase {
   type: 'leaderboard';
   entity: EntityKind;
   count: number;
+  /** Artists left out of the leaderboard (in both periods, so movement stays fair). */
+  hideArtists?: string[];
   compare: 'previous' | 'custom' | 'none';
   compareRange?: RangeSpec;
   showMovement: boolean;

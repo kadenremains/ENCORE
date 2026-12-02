@@ -414,16 +414,30 @@ export class RangeStats {
     return { kind, idx: r.idx, name: t.name, artist: lib.artists[t.artist].name, album: t.album >= 0 ? lib.albums[t.album].name : undefined, count: r.count, rank };
   }
 
-  top(kind: EntityKind, n: number, opts: { discoveriesOnly?: boolean; offset?: number } = {}): RankedItem[] {
-    const list = opts.discoveriesOnly ? this.discoveries(kind) : this.ranking(kind);
+  /** Index of the (primary) artist an artist/album/song belongs to. */
+  artistIdx(kind: EntityKind, idx: number): number {
+    if (kind === 'artist') return idx;
+    return kind === 'album' ? this.lib.albums[idx].artist : this.lib.tracks[idx].artist;
+  }
+
+  /** Drops everything by the given artists (matched by name, case-insensitive); the rest move up. */
+  private withoutArtists(kind: EntityKind, list: Ranked[], hideArtists?: string[]): Ranked[] {
+    if (!hideArtists?.length) return list;
+    const hidden = new Set(hideArtists.map((a) => a.trim().toLowerCase()));
+    return list.filter((r) => !hidden.has(this.lib.artists[this.artistIdx(kind, r.idx)].name.toLowerCase()));
+  }
+
+  top(kind: EntityKind, n: number, opts: { discoveriesOnly?: boolean; offset?: number; hideArtists?: string[] } = {}): RankedItem[] {
+    const list = this.withoutArtists(kind, opts.discoveriesOnly ? this.discoveries(kind) : this.ranking(kind), opts.hideArtists);
     const off = opts.offset ?? 0;
     return list.slice(off, off + n).map((r, i) => this.item(kind, r, off + i + 1));
   }
 
-  rankMap(kind: EntityKind): Map<number, { rank: number; count: number }> {
-    return this.memo(`rankmap:${kind}`, () => {
+  rankMap(kind: EntityKind, hideArtists?: string[]): Map<number, { rank: number; count: number }> {
+    const key = hideArtists?.length ? `rankmap:${kind}:${hideArtists.map((a) => a.toLowerCase()).sort().join('\u0000')}` : `rankmap:${kind}`;
+    return this.memo(key, () => {
       const m = new Map<number, { rank: number; count: number }>();
-      this.ranking(kind).forEach((r, i) => m.set(r.idx, { rank: i + 1, count: r.count }));
+      this.withoutArtists(kind, this.ranking(kind), hideArtists).forEach((r, i) => m.set(r.idx, { rank: i + 1, count: r.count }));
       return m;
     });
   }
