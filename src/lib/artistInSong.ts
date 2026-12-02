@@ -25,6 +25,13 @@ const VERSION = /^(live|remix|mix|edit|acoustic|demo|instrumental|interlude|intr
 
 /** Fancy letters (𝘂𝗻𝘁𝗶𝗹𝗷𝗮𝗽𝗮𝗻, ｆｕｌｌ ｗｉｄｔｈ) as plain ones, so they match. */
 const plainLetters = (s: string) => s.normalize('NFKC');
+/** An artist name for matching: plain letters, any capitals, no periods or apostrophes ("D Savage" = "D. Savage"). */
+const artistKey = (s: string) =>
+  plainLetters(s)
+    .toLowerCase()
+    .replace(/[.'’‘`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 const unquote = (s: string) => s.trim().replace(/^["“](.+)["”]$/, '$1');
 
 /**
@@ -42,7 +49,13 @@ export function findArtistInSong(lib: Library): ArtistInSong[] {
     lastAt[lib.track[i]] = i; // (plays are in time order)
   }
   const known = new Map<string, string>();
-  lib.artists.forEach((a, i) => artistPlays[i] && known.set(plainLetters(a.name).toLowerCase(), a.name));
+  // (the most-played spelling when two only differ by a period)
+  lib.artists.forEach((a, i) => {
+    if (!artistPlays[i]) return;
+    const k = artistKey(a.name);
+    const had = known.get(k);
+    if (!had || artistPlays[lib.artists.findIndex((x) => x.name === had)] < artistPlays[i]) known.set(k, a.name);
+  });
 
   const out: ArtistInSong[] = [];
   lib.tracks.forEach((t, ti) => {
@@ -50,14 +63,20 @@ export function findArtistInSong(lib: Library): ArtistInSong[] {
     const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(plainLetters(t.name));
     if (!m) return;
     const artist = lib.artists[t.artist].name;
-    const own = plainLetters(artist).toLowerCase();
-    /** The artist a part names (the whole part, or the longest start of it: "Lil X x Drake" → Lil X), as you have them. */
+    const own = artistKey(artist);
+    /**
+     * The artist a part names (the whole part, or the longest start of it: "Lil X x Drake" → Lil X), in
+     * your library's spelling, with any features after it as written ("D Savage & PlaqueBoyMax" → "D. Savage & PlaqueBoyMax").
+     */
     const artistIn = (part: string): string | null => {
-      const cuts = [part.length, ...[...part.matchAll(WITH)].map((w) => w.index).reverse()];
-      const base = cuts.map((c) => part.slice(0, c).trim().toLowerCase()).find((b) => b === own || (b.length >= 2 && known.has(b)));
-      if (!base) return null;
-      // the whole part when it names features too ("Drake ft. Future")
-      return part.trim().toLowerCase() === base ? (base === own ? artist : known.get(base)!) : part.trim();
+      const p = part.trim();
+      const cuts = [p.length, ...[...p.matchAll(WITH)].map((w) => w.index).reverse()];
+      for (const c of cuts) {
+        const k = artistKey(p.slice(0, c));
+        if (k !== own && (k.length < 2 || !known.has(k))) continue;
+        return (k === own ? artist : known.get(k)!) + p.slice(c);
+      }
+      return null;
     };
 
     let guess: ArtistInSong['guess'] | null = null;
