@@ -6,6 +6,7 @@ import { blobId, fromB64, hashName, isSealed, loadDataKey, open, openPicture, se
 import type { Project } from '../editor/model';
 import { overridesDb, projectsDb } from './picStore';
 import { fetchWithin } from './net';
+import { pullImports } from './imports';
 
 /* ---------------- local storage helpers ---------------- */
 
@@ -786,6 +787,14 @@ async function doSync() {
       res = await post(token, { cursor });
       await applyRemote(res, dk, names, token);
       cursor = res.cursor;
+    }
+
+    // plays imported for this account (YouTube Music history): only downloaded when they change.
+    // Not being able to fetch them never fails the sync itself.
+    try {
+      await pullImports((path) => api(token, path), dk);
+    } catch (e) {
+      console.warn('imported plays: not updated this time', e);
     }
 
     LS.set(K.cursor, JSON.stringify(cursor));

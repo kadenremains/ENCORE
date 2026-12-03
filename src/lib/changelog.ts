@@ -12,6 +12,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.1',
+    date: '2026-12-03',
+    title: 'Imported plays',
+    notes: [
+      { text: 'Plays from your YouTube Music history can count in Encore: every stat, top list, record, streak and wrapped includes them, as if you had scrobbled them. Last.fm never sees them.' },
+      { text: 'History marks them “YouTube Music”, and artist, album and song pages say how many of the all-time plays came from there.' },
+      { text: 'They arrive with your account’s sync, encrypted like everything else, on every device you sign in on. Settings → Stats → Imported plays can leave them out to see your Last.fm numbers alone.' },
+    ],
+  },
+  {
     version: '3.0',
     date: '2026-11-25',
     title: 'Compare',

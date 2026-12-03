@@ -30,6 +30,10 @@ export interface Library {
   garbled?: import('./tidy').Garbled[];
   /** scrobble index -> its names on Last.fm, for scrobbles shown under other names (merged / decoded) */
   orig?: Map<number, { ar?: string; tr?: string; al?: string; merged: boolean }>;
+  /** per play: 1 = imported from YouTube Music history (not a Last.fm scrobble) */
+  src: Uint8Array;
+  /** how many plays are imported (0 = none) */
+  imported: number;
 }
 
 export interface SingleInfo {
@@ -56,6 +60,9 @@ export interface BuildOptions {
 export const albumKey = (artist: string, album: string) => `${artist.toLowerCase()}|${album.toLowerCase()}`;
 
 let versionCounter = 1;
+
+/** A play's album as the per-combination caches see it: the album artist matters when the play names one. */
+const comboAlbum = (r: StoredScrobble) => (r.aa ? `${r.al}\u0001${r.aa}` : r.al);
 
 /** Last.fm can't serve animated GIF covers at 600x600 (it errors), so use the size it does serve. */
 const fixLastfmImg = (url: string) => (/\.gif$/i.test(url) ? url.replace('/i/u/600x600/', '/i/u/300x300/') : url);
@@ -122,19 +129,20 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
     if (!byTrack) seenCombo.set(r.ar, (byTrack = new Map()));
     let byAlbum = byTrack.get(r.tr);
     if (!byAlbum) byTrack.set(r.tr, (byAlbum = new Map()));
-    const known = byAlbum.get(r.al);
+    const alKey = comboAlbum(r);
+    const known = byAlbum.get(alKey);
     if (known) {
       known.plays++;
       continue;
     }
     const ak = r.ar.toLowerCase();
-    const aa = albumArtistOf.get(`${r.al.toLowerCase()}\u0000${ak}`) ?? r.ar;
+    const aa = r.aa || albumArtistOf.get(`${r.al.toLowerCase()}\u0000${ak}`) || r.ar;
     const key = albumKey(aa, r.al);
     let m = albumSongs.get(key);
     if (!m) albumSongs.set(key, (m = { songs: new Set(), name: r.al, artist: aa, track: r.tr, plays: 0 }));
     m.songs.add(ak + '\u0000' + r.tr.toLowerCase());
     m.plays++;
-    byAlbum.set(r.al, m);
+    byAlbum.set(alKey, m);
   }
   const counts = opts.albumTrackCounts ?? {};
   const hideSingles = opts.hideSingles !== false;
@@ -162,6 +170,8 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
   const artist = new Int32Array(n);
   const track = new Int32Array(n);
   const album = new Int32Array(n);
+  const src = new Uint8Array(n);
+  let imported = 0;
   const artists: Library['artists'] = [];
   const tracks: Library['tracks'] = [];
   const albums: Library['albums'] = [];
@@ -202,12 +212,17 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
     day[i] = bDay;
     hour[i] = bHour;
     weekday[i] = bWeekday;
+    if (r.src === 'ytm') {
+      src[i] = 1;
+      imported++;
+    }
 
     let byTrack = resolved.get(r.ar);
     if (!byTrack) resolved.set(r.ar, (byTrack = new Map()));
     let byAlbum = byTrack.get(r.tr);
     if (!byAlbum) byTrack.set(r.tr, (byAlbum = new Map()));
-    const known = byAlbum.get(r.al);
+    const alKey = comboAlbum(r);
+    const known = byAlbum.get(alKey);
     if (known) {
       // played before: only the bits that follow the latest play
       const { ai, ali, ti, singleKey } = known;
@@ -245,8 +260,9 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
     let ali = -1;
     let singleKey: string | undefined;
     const alk = r.al ? r.al.toLowerCase() : '';
-    // credit the album to its album artist when Last.fm files it under someone else
-    const albumArtist = r.al ? albumArtistOf.get(`${alk}\u0000${ak}`) : undefined;
+    // credit the album to its album artist when Last.fm files it under someone else (or the play
+    // itself says whose album it is: imported plays)
+    const albumArtist = r.al ? r.aa || albumArtistOf.get(`${alk}\u0000${ak}`) : undefined;
     if (r.al && hidden.has(albumKey(albumArtist ?? r.ar, r.al))) {
       singleKey = albumKey(albumArtist ?? r.ar, r.al); // a single: treat the song as having no album
     } else if (r.al) {
@@ -290,7 +306,7 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
       if (r.img) tracks[ti].img = fixImg(r.img); // keep the single's cover for the song
     } else if (ali >= 0) tracks[ti].single = undefined;
     track[i] = ti;
-    byAlbum.set(r.al, { ai, ali, ti, singleKey });
+    byAlbum.set(alKey, { ai, ali, ti, singleKey });
   }
 
   return {
@@ -310,6 +326,8 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
     keys: { artist: aMap, album: alMap, track: tMap },
     singles,
     singleCandidates,
+    src,
+    imported,
   };
 }
 
@@ -812,6 +830,8 @@ export interface EntityRangeStats {
 
 export interface EntityAllTime {
   plays: number;
+  /** of those, plays imported from YouTube Music history */
+  imported: number;
   first: number;
   last: number;
   months: { month: Date; value: number }[];
@@ -879,6 +899,7 @@ export function entityAllTime(lib: Library, kind: EntityKind, idx: number): Enti
   return ememo(`ea:${lib.version}:${kind}:${idx}`, () => {
     const col = columnOf(lib, kind);
     let plays = 0;
+    let imported = 0;
     let first = 0;
     let last = 0;
     const months = new Map<number, number>();
@@ -886,6 +907,7 @@ export function entityAllTime(lib: Library, kind: EntityKind, idx: number): Enti
       if (col[i] !== idx) continue;
       if (!plays) first = lib.ts[i];
       plays++;
+      imported += lib.src[i];
       last = lib.ts[i];
       const d = dayToDate(lib.day[i]);
       const mk = d.getFullYear() * 12 + d.getMonth();
@@ -900,7 +922,7 @@ export function entityAllTime(lib: Library, kind: EntityKind, idx: number): Enti
         out.push({ month: new Date(y, m, 1), value: months.get(y * 12 + m) ?? 0 });
       }
     }
-    return { plays, first, last, months: out };
+    return { plays, imported, first, last, months: out };
   });
 }
 

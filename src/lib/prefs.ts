@@ -22,6 +22,8 @@ export interface Prefs {
   listLength: number;
   /** leave out runs of scrobbles seconds apart (skipped songs, batch imports) */
   skipBatches: boolean;
+  /** count plays imported from elsewhere (YouTube Music history) in the stats */
+  importedPlays: boolean;
   /* pictures */
   listImages: boolean;
   onlineArt: boolean;
@@ -44,6 +46,7 @@ export const DEFAULT_PREFS: Prefs = {
   startPage: 'overview',
   listLength: 100,
   skipBatches: false,
+  importedPlays: true,
   listImages: true,
   onlineArt: true,
   autoEditCheck: true,

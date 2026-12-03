@@ -8,6 +8,10 @@ export interface StoredScrobble {
   tr: string; // track
   al: string; // album ('' if none)
   img?: string; // last.fm album image url (only stored when present)
+  /** where a play came from when it isn't a Last.fm scrobble ('ytm' = YouTube Music history) */
+  src?: 'ytm';
+  /** the album's artist, when it isn't the song's artist (imported plays; Last.fm's own come from its album list) */
+  aa?: string;
   /** set while building stats when Encore shows a scrobble under other names: what Last.fm has */
   orig?: { ar: string; tr: string; al: string; merged: boolean };
 }

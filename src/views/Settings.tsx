@@ -26,6 +26,7 @@ import { SignInWaiting } from '../ui/SignInWaiting';
 import { measureStorage, type StorageUse } from '../lib/storageUsage';
 import { UserAvatar } from '../ui/UserAvatar';
 import { RulesTab } from './Rules';
+import { importSummary } from '../lib/imports';
 
 const TABS: { id: SettingsTab; label: string; icon: string; desc: string }[] = [
   { id: 'account', label: 'Account & sync', icon: '◉', desc: 'Last.fm, devices, API key' },
@@ -140,7 +141,7 @@ function StorageBreakdown({ version }: { version: number }) {
 }
 
 /** Scrobbles on the device, including batch-scrobbled ones left out of stats. */
-const storedCount = (lib: ReturnType<typeof useApp.getState>['lib']) => (lib ? lib.n + (lib.batches?.skipped ? lib.batches.total : 0) : 0);
+const storedCount = (lib: ReturnType<typeof useApp.getState>['lib']) => (lib ? lib.n - lib.imported + (lib.batches?.skipped ? lib.batches.total : 0) : 0);
 
 /** Settings → Stats: runs of scrobbles seconds apart (skipped songs, imports), left out or not. */
 function BatchesGroup() {
@@ -197,6 +198,37 @@ function BatchesGroup() {
           Show more · {fmtNum(b!.runs.length - limit)} left
         </button>
       )}
+    </Group>
+  );
+}
+
+/** Settings → Stats: plays imported from YouTube Music history, counted or left out. Only shown when there are some. */
+function ImportedGroup() {
+  const libVersion = useApp((s) => s.lib?.version);
+  const reloadLibrary = useApp((s) => s.reloadLibrary);
+  const on = usePrefs((p) => p.importedPlays);
+  const [list, setList] = useState<{ name: string; label: string; plays: number }[]>([]);
+  useEffect(() => {
+    void importSummary().then(setList);
+  }, [libVersion]);
+  if (!list.length) return null;
+  const total = list.reduce((s, i) => s + i.plays, 0);
+  return (
+    <Group
+      title="Imported plays"
+      desc="Plays from your YouTube Music history, from before you scrobbled or while scrobbling was off. Last.fm never sees them; Encore counts them like scrobbles (marked YouTube Music in History). They sync to your devices with your account."
+    >
+      <Row label="Count them in stats" hint={`${list.map((i) => `${fmtNum(i.plays)} plays from ${i.label}`).join(', ')}.${on ? '' : ' Left out right now: your numbers are Last.fm only.'}`}>
+        <Toggle
+          value={on}
+          onChange={(v) => {
+            setPrefs({ importedPlays: v });
+            void reloadLibrary();
+          }}
+          label=""
+        />
+      </Row>
+      <p className="muted small">{fmtNum(total)} imported plays on this device.</p>
     </Group>
   );
 }
@@ -479,6 +511,7 @@ function StatsTab() {
       </Group>
 
       <BatchesGroup />
+      <ImportedGroup />
 
       <Group title="Numbers">
         <Row label="Compare with" hint="The ▲▼ changes next to numbers and chart movement.">

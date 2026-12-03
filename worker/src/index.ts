@@ -10,6 +10,7 @@ import { md5 } from './md5';
  *  - GET  /me                who am I
  *  - GET/POST /vault         the account's data key, for its own signed-in devices
  *  - POST /sync              push local changes, pull remote changes (wrappeds, images, settings)
+ *  - GET  /imports?have=     plays imported from elsewhere (e.g. YouTube Music), encrypted; read-only here
  *  - POST /account/delete   delete everything stored for the signed-in account
  *  - POST /logout
  *  - GET  /art?type=&q=      artwork search (Deezer), so the app never runs third-party code
@@ -161,6 +162,9 @@ export default {
           break;
         case '/sync':
           res = req.method === 'POST' ? await sync(req, env) : json({ error: 'POST only' }, 405);
+          break;
+        case '/imports':
+          res = req.method === 'GET' ? await imports(req, url, env) : json({ error: 'GET only' }, 405);
           break;
         case '/account/delete':
           res = req.method === 'POST' ? await deleteAccount(req, env) : json({ error: 'POST only' }, 405);
@@ -774,6 +778,42 @@ async function logout(req: Request, env: Env) {
   const m = (req.headers.get('Authorization') ?? '').match(/^Bearer ([0-9a-f]{64})$/);
   if (m) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(m[1]).run();
   return json({ ok: true });
+}
+
+/* ---------------- imported plays ---------------- */
+
+const IMPORT_KEY = /^([a-z0-9-]{1,32})@(\d{1,16})$/;
+
+/**
+ * Plays imported from somewhere other than Last.fm (YouTube Music history), for the account's own
+ * devices. They're put here by the owner import script (encrypted with the account's data key, as
+ * chunks of kind 'import' keyed "<name>@<revision>"), never through the API: this route only reads.
+ * `have` lists what the device already has ("ytm@3,..."), so an unchanged import isn't re-sent.
+ * Living in `chunks`, they go with the account like everything else (delete, new key, rename).
+ */
+async function imports(req: Request, url: URL, env: Env) {
+  const user = await userFor(req, env);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+  const have = new Map<string, string>();
+  for (const h of (url.searchParams.get('have') ?? '').split(',').slice(0, 20)) {
+    const m = IMPORT_KEY.exec(h);
+    if (m) have.set(m[1], m[2]);
+  }
+  const heads = await env.DB.prepare("SELECT key FROM chunks WHERE user = ? AND kind = 'import' AND seq = 0").bind(user).all<{ key: string }>();
+  const out: { name: string; rev: number; data?: string }[] = [];
+  for (const { key } of heads.results) {
+    const m = IMPORT_KEY.exec(key);
+    if (!m) continue;
+    const item: { name: string; rev: number; data?: string } = { name: m[1], rev: Number(m[2]) };
+    if (have.get(m[1]) !== m[2]) {
+      const rows = await env.DB.prepare("SELECT data FROM chunks WHERE user = ? AND kind = 'import' AND key = ? ORDER BY seq").bind(user, key).all<{ data: string }>();
+      const data = rows.results.map((r) => r.data).join('');
+      if (!data.startsWith('e1:')) continue; // only ever hand out encrypted data
+      item.data = data;
+    }
+    out.push(item);
+  }
+  return json({ imports: out });
 }
 
 /* ---------------- sync ---------------- */

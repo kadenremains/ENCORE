@@ -125,7 +125,11 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
         <Kpi value={er.busiestDay ? fmtNum(er.busiestDay.count) : '—'} label="Biggest day" sub={er.busiestDay ? fmtDay(er.busiestDay.day, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined} />
       </div>
       <div className="stats-row">
-        <Kpi value={fmtNum(at.plays)} label="All-time plays" sub={allRank ? `#${fmtNum(allRank)} all time` : undefined} />
+        <Kpi
+          value={fmtNum(at.plays)}
+          label="All-time plays"
+          sub={[allRank ? `#${fmtNum(allRank)} all time` : '', at.imported ? `${fmtNum(at.imported)} from YouTube Music` : ''].filter(Boolean).join(' · ') || undefined}
+        />
         <Kpi value={at.first ? fmtDate(at.first, { month: 'short', year: 'numeric' }) : '—'} label="First listen" sub={at.first ? fmtDate(at.first) : undefined} />
         <Kpi value={at.last ? fmtDate(at.last, { month: 'short', day: 'numeric' }) : '—'} label="Last listen" sub={at.last ? fmtDate(at.last, { year: 'numeric', hour: 'numeric', minute: '2-digit' }) : undefined} />
         <Kpi value={er.byHour.some(Boolean) ? fmtHour(er.byHour.indexOf(Math.max(...er.byHour))) : '—'} label="Favourite hour" sub={er.byWeekday.some(Boolean) ? `mostly on ${WEEKDAYS[er.byWeekday.indexOf(Math.max(...er.byWeekday))]}` : undefined} />

@@ -30,10 +30,11 @@ export function applyAppSettings(raw: unknown) {
     /* private mode */
   }
   const skipBefore = getPrefs().skipBatches;
+  const importedBefore = getPrefs().importedPlays;
   if (d.prefs) {
     applyRemotePrefs(d.prefs);
-    // leaving batch-scrobbled plays in or out changes every number: rebuild
-    if (getPrefs().skipBatches !== skipBefore) void useApp.getState().reloadLibrary();
+    // leaving batch-scrobbled or imported plays in or out changes every number: rebuild
+    if (getPrefs().skipBatches !== skipBefore || getPrefs().importedPlays !== importedBefore) void useApp.getState().reloadLibrary();
     markLookChosen(true); // an account with settings already has its look
   }
   useApp.setState({ ...(d.range ? { exploreRange: d.range } : {}), ...(d.compare ? { compare: d.compare } : {}) });

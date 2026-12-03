@@ -16,6 +16,7 @@ import { applyFixes, findMismatches, fineKey, fixesFor, type Fix, type Mismatch 
 import { artistMergeFix } from './lib/artistMerge';
 import { songMoveFix } from './lib/artistInSong';
 import { applyRules, applyRulesAfterMerges, sanitizeRules, type Rule } from './lib/rules';
+import { importedRows } from './lib/imports';
 
 function loadJSON<T>(k: string, fallback: T): T {
   try {
@@ -219,7 +220,10 @@ let unsavedDemo: StoredScrobble[] | null = null;
 
 async function loadLibraryFromDb(rowsInMemory?: StoredScrobble[]): Promise<Library> {
   const inMemory = rowsInMemory ?? (unsavedDemo && useApp.getState().demo ? [...unsavedDemo] : null);
-  const [rows, albumArtists, trackCounts] = await Promise.all([inMemory ?? scrobbleStore.all(), getMeta<AlbumArtistList>('albumArtists'), getMeta<TrackCounts>('albumTrackCounts')]);
+  // plays imported from YouTube Music count like scrobbles unless Settings leaves them out
+  const withImports = !inMemory && getPrefs().importedPlays;
+  const [scrobbles, imported, albumArtists, trackCounts] = await Promise.all([inMemory ?? scrobbleStore.all(), withImports ? importedRows() : [], getMeta<AlbumArtistList>('albumArtists'), getMeta<TrackCounts>('albumTrackCounts')]);
+  const rows = imported.length ? scrobbles.concat(imported) : scrobbles;
   const prefs = loadAlbumPrefs();
   const counts: Record<string, number> = {};
   for (const [k, [n]] of Object.entries(trackCounts ?? {})) counts[k] = n;
@@ -457,7 +461,10 @@ export const useApp = create<AppState>((set, get) => ({
     }
     checkingEdits = true;
     const now = Math.floor(Date.now() / 1000);
-    const firstTs = lib.ts[0];
+    // the first Last.fm scrobble (imported plays can go back further; Last.fm has nothing there to check)
+    let first = 0;
+    while (first < lib.n - 1 && lib.src[first]) first++;
+    const firstTs = lib.ts[first];
     const recentFrom = now - 14 * 86400;
     let changed = 0;
     try {
@@ -689,3 +696,6 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
 }));
+
+// imported plays (YouTube Music) arrived or changed with a sync: rebuild the stats with them
+if (typeof window !== 'undefined') window.addEventListener('sw:imports', () => void useApp.getState().reloadLibrary());
