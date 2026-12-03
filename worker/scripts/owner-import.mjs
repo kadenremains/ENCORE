@@ -10,7 +10,8 @@
  *
  *   node scripts/owner-import.mjs <plays.json> [lastfm-username] [--local] [--dry-run]
  *
- * plays.json: [{ "ts": unix seconds, "ar": artist, "tr": song, "al": album ('' = none), "aa"?: album artist }, ...]
+ * plays.json: [{ "ts": unix seconds, "ar": artist, "tr": song, "al": album ('' = none), "aa"?: album artist (give it for every
+ * play with an album, so Encore doesn't guess it) }, ...]
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -61,7 +62,9 @@ const id = (s) => {
 const plays = [];
 for (const r of rows) {
   if (!Number.isInteger(r.ts) || r.ts <= 0 || typeof r.ar !== 'string' || !r.ar || typeof r.tr !== 'string' || !r.tr || typeof r.al !== 'string') throw new Error('bad play: ' + JSON.stringify(r));
-  plays.push(r.ts, id(r.ar), id(r.tr), id(r.al), r.aa && r.aa !== r.ar ? id(r.aa) : -1);
+  // the album artist is always written when given, even when it's the song's artist: then Encore never
+  // guesses it from Last.fm's grouping (which only knows albums you scrobbled)
+  plays.push(r.ts, id(r.ar), id(r.tr), id(r.al), r.al && r.aa ? id(r.aa) : -1);
 }
 const text = JSON.stringify({ v: 1, label: LABEL, names, plays });
 
