@@ -37,6 +37,8 @@ const PIECE = 90_000; // D1 takes SQL statements up to 100 KB: the encrypted imp
 
 function d1(sqlOrFile, isFile = false) {
   const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'encore', local ? '--local' : '--remote', '--json', '-y', isFile ? '--file' : '--command', sqlOrFile], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 30 });
+  // a --file run against the remote database reports progress rather than rows: the check below reads them
+  if (isFile) return [];
   return JSON.parse(out)[0]?.results ?? [];
 }
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
