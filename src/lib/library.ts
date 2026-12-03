@@ -114,7 +114,24 @@ function albumArtistResolver(rows: StoredScrobble[], list: AlbumArtistList | und
 
 export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): Library {
   rows.sort((a, b) => a.ts - b.ts);
-  const albumArtistOf = albumArtistResolver(rows, opts.albumArtists);
+  const resolvedAlbumArtist = albumArtistResolver(rows, opts.albumArtists);
+  // Last.fm's album grouping only knows albums you scrobbled. An imported play (YouTube Music) only
+  // joins another artist's album when your scrobbles have that same song on it (a feature on their
+  // album); otherwise an album that merely shares its name with theirs ("Whole Lotta Red" by Mario
+  // Judah, not Playboi Carti) stays its own artist's. A single named after its song is always its own.
+  let scrobbledOn: Set<string> | null = null;
+  const albumArtistFor = (r: StoredScrobble, alk: string, ak: string) => {
+    if (r.aa) return r.aa;
+    const aa = resolvedAlbumArtist.get(`${alk}\u0000${ak}`);
+    if (!aa || !r.src) return aa;
+    const tk = r.tr.toLowerCase();
+    if (tk === alk) return undefined;
+    if (!scrobbledOn) {
+      scrobbledOn = new Set();
+      for (const x of rows) if (!x.src && x.al) scrobbledOn.add(`${x.al.toLowerCase()}\u0000${x.tr.toLowerCase()}`);
+    }
+    return scrobbledOn.has(`${alk}\u0000${tk}`) ? aa : undefined;
+  };
 
   // ---- singles: albums you've only played one distinct song from ----
   // Last.fm's track count wins (2+ songs = a real album even if you've played one of them);
@@ -136,7 +153,7 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
       continue;
     }
     const ak = r.ar.toLowerCase();
-    const aa = r.aa || albumArtistOf.get(`${r.al.toLowerCase()}\u0000${ak}`) || r.ar;
+    const aa = albumArtistFor(r, r.al.toLowerCase(), ak) || r.ar;
     const key = albumKey(aa, r.al);
     let m = albumSongs.get(key);
     if (!m) albumSongs.set(key, (m = { songs: new Set(), name: r.al, artist: aa, track: r.tr, plays: 0 }));
@@ -262,7 +279,7 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
     const alk = r.al ? r.al.toLowerCase() : '';
     // credit the album to its album artist when Last.fm files it under someone else (or the play
     // itself says whose album it is: imported plays)
-    const albumArtist = r.al ? r.aa || albumArtistOf.get(`${alk}\u0000${ak}`) : undefined;
+    const albumArtist = r.al ? albumArtistFor(r, alk, ak) : undefined;
     if (r.al && hidden.has(albumKey(albumArtist ?? r.ar, r.al))) {
       singleKey = albumKey(albumArtist ?? r.ar, r.al); // a single: treat the song as having no album
     } else if (r.al) {
