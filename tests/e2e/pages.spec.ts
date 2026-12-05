@@ -15,6 +15,12 @@ const PAGES: [string, string, RegExp][] = [
   ['#/settings/cleanup', 'settings: clean up', /clean up|scrobbled/i],
   ['#/settings/rules', 'settings: rules', /rule/i],
   ['#/settings/data', 'settings: data', /backup|data/i],
+  ['#/settings/account', 'settings: account', /last\.fm|sync/i],
+  ['#/settings/albums', 'settings: albums', /single/i],
+  ['#/settings/images', 'settings: images', /picture|image/i],
+  ['#/settings/appearance', 'settings: appearance', /accent|palette/i],
+  ['#/settings/about', 'settings: about', /version|encore/i],
+  ['#/settings/whatsnew', "settings: what's new", /\d+\.\d+/],
 ];
 
 test('every page opens without errors', async ({ app, errors }) => {
