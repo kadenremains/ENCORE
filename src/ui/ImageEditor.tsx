@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { entityKey } from '../lib/db';
-import { currentImage, fileToDataUrl, getOverride, lookAgain, pictureReport, removeOverride, reportBroken, setOverride, urlToDataUrl, useImagesVersion, useWorkingPicture } from '../lib/images';
+import { currentImage, fileToDataUrl, getOverride, lookAgain, pictureReport, testPictureLinks, removeOverride, reportBroken, setOverride, urlToDataUrl, useImagesVersion, useWorkingPicture } from '../lib/images';
 import { buildId } from '../lib/updates';
 import type { EntityKind } from '../lib/types';
 import { Field, Slider } from './controls';
@@ -248,7 +248,8 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
 function PictureReport({ entity }: { entity: EntityRef }) {
   useImagesVersion();
   const [note, setNote] = useState('');
-  const lines = [...pictureReport(entity.kind, entity.name, entity.artist), `Encore build: ${buildId()}`];
+  const [tests, setTests] = useState<string[]>([]);
+  const lines = [...pictureReport(entity.kind, entity.name, entity.artist), ...tests, `Encore build: ${buildId()}`];
   return (
     <details className="pic-report">
       <summary className="muted small">Where this picture comes from</summary>
@@ -267,6 +268,16 @@ function PictureReport({ entity }: { entity: EntityRef }) {
           }}
         >
           Look again
+        </button>
+        <button
+          className="btn small"
+          onClick={async () => {
+            setNote('Testing…');
+            setTests(await testPictureLinks(entity.kind, entity.name, entity.artist));
+            setNote('Tested: the results are in the list.');
+          }}
+        >
+          Test the link
         </button>
         <button
           className="btn small"

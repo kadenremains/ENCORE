@@ -96,3 +96,42 @@ describe('picture lookups', () => {
     expect(early).toBe('still waiting');
   });
 });
+
+describe('a Last.fm cover that does not load on this device', () => {
+  const A = 'https://lastfm-img.freetls.fastly.net/i/u/600x600/c5f3ee6d8626c676cccfcc5de43fb44b.jpg';
+  const B = 'https://lastfm.freetls.fastly.net/i/u/600x600/c5f3ee6d8626c676cccfcc5de43fb44b.jpg';
+
+  it('shows the same cover from Last.fm’s other address', async () => {
+    const im = await fresh();
+    im.setImageHints((kind) => (kind === 'album' ? A : undefined));
+    expect(im.currentImage('album', 'v1', 'NoSaint')?.src).toBe(A);
+    im.reportBroken(A);
+    expect(im.currentImage('album', 'v1', 'NoSaint')?.src).toBe(B);
+    // and further copies after that one
+    im.reportBroken(B);
+    expect(im.currentImage('album', 'v1', 'NoSaint')?.src).toContain('/300x300/');
+  });
+
+  it('tries a picture once as a plain picture before calling it broken', async () => {
+    const im = await fresh();
+    expect(im.retryPlain(A)).toBe(true);
+    expect(im.needsPlain(A)).toBe(true);
+    expect(im.retryPlain(A)).toBe(false); // second failure: broken for real
+    expect(im.retryPlain('data:image/png;base64,AAAA')).toBe(false);
+  });
+
+  it('knows nothing else about links that aren’t Last.fm covers', async () => {
+    const im = await fresh();
+    expect(im.otherCopies('https://e-cdns-images.dzcdn.net/images/cover/x/1000x1000.jpg')).toEqual([]);
+  });
+
+  it('Look again forgets failed loads, so the first address gets another chance', async () => {
+    const im = await fresh();
+    sources('none', 'none', 'none');
+    im.setImageHints((kind) => (kind === 'album' ? A : undefined));
+    im.reportBroken(A);
+    im.reportBroken(B);
+    await im.lookAgain('album', 'v1', 'NoSaint');
+    expect(im.currentImage('album', 'v1', 'NoSaint')?.src).toBe(A);
+  });
+});

@@ -40,6 +40,40 @@ const isBroken = (src: string) => {
   return at !== undefined && Date.now() - at < RETRY_BROKEN_AFTER;
 };
 
+/**
+ * The same Last.fm cover at its other addresses (Last.fm serves every cover from two hosts and in
+ * several sizes). When one address doesn't load on a device (a blocker that only knows one host,
+ * or a bad copy in the browser's cache), another usually does.
+ */
+export function otherCopies(url: string): string[] {
+  const m = /^https:\/\/lastfm(?:-img)?\.freetls\.fastly\.net\/i\/u\/[^/]+\/([\w.]+)$/.exec(url);
+  if (!m) return [];
+  const f = m[1];
+  return [
+    `https://lastfm.freetls.fastly.net/i/u/600x600/${f}`,
+    `https://lastfm-img.freetls.fastly.net/i/u/600x600/${f}`,
+    `https://lastfm.freetls.fastly.net/i/u/300x300/${f}`,
+  ].filter((u) => u !== url);
+}
+
+/**
+ * Pictures that only load as a plain picture: not with the cross-site check that lets exports
+ * copy them (a stale copy in the browser's cache can fail it). Shown plainly rather than not at all.
+ */
+const plainOnly = new Set<string>();
+export const needsPlain = (src: string) => plainOnly.has(src);
+
+/**
+ * For an <img> with the cross-site check that didn't load: try it once as a plain picture before
+ * calling it broken. Returns true when that's what happens next.
+ */
+export function retryPlain(src: string): boolean {
+  if (!src || src.startsWith('data:') || plainOnly.has(src)) return false;
+  plainOnly.add(src);
+  emit();
+  return true;
+}
+
 /** For an <img>'s onError: this picture didn't load, so show the next one in line (or the fallback). */
 export function reportBroken(src: string) {
   if (!src || isBroken(src)) return;
@@ -366,7 +400,12 @@ export interface ResolvedImage {
  */
 export function currentImage(kind: EntityKind, name: string, artist: string): ResolvedImage | null {
   const key = entityKey(kind, name, artist);
-  const pick = (src: string | undefined, zoom = 1, x = 50, y = 50, custom = false): ResolvedImage | null => (src && !isBroken(src) ? { src, zoom, x, y, custom } : null);
+  const pick = (src: string | undefined, zoom = 1, x = 50, y = 50, custom = false): ResolvedImage | null => {
+    if (!src) return null;
+    // a cover that didn't load here: the same cover at another of Last.fm's addresses
+    const ok = !isBroken(src) ? src : otherCopies(src).find((u) => !isBroken(u));
+    return ok ? { src: ok, zoom, x, y, custom } : null;
+  };
   const o = overrides.get(key);
   // a custom album image also covers that album's songs
   const album = kind === 'track' ? albumOf(name, artist) : undefined;
@@ -411,10 +450,47 @@ export function pictureReport(kind: EntityKind, name: string, artist: string): s
   ];
 }
 
+/** Load a picture the way a page does, and say how it went. */
+function tryLoad(src: string, cors: boolean): Promise<string> {
+  return new Promise((done) => {
+    const i = new Image();
+    if (cors) i.crossOrigin = 'anonymous';
+    const t = setTimeout(() => done('no answer in 15 s'), 15_000);
+    i.onload = () => (clearTimeout(t), done(`loads (${i.naturalWidth}×${i.naturalHeight})`));
+    i.onerror = () => (clearTimeout(t), done('doesn’t load'));
+    i.src = `${src}${src.includes('?') ? '&' : '?'}t=${Date.now()}`; // past any copy in the browser's cache
+  });
+}
+
+/** For the report: how this picture's link (and its other copies) load on this device, and why not. */
+export async function testPictureLinks(kind: EntityKind, name: string, artist: string): Promise<string[]> {
+  const key = entityKey(kind, name, artist);
+  const first = overrides.get(key)?.src || hintFn(kind, name, artist) || resolved.get(key) || '';
+  if (!first || first.startsWith('data:')) return [first ? 'Your uploaded picture is stored on this device: nothing to test.' : 'No link to test yet.'];
+  const out: string[] = [];
+  for (const u of [first, ...otherCopies(first)].slice(0, 3)) {
+    const host = u.replace(/^https?:\/\//, '').split('/')[0];
+    let fetched: string;
+    try {
+      const r = await fetchWithin(u, { mode: 'cors', cache: 'no-store', credentials: 'omit' }, 15_000);
+      fetched = `server answers ${r.status}`;
+    } catch (e) {
+      fetched = `blocked before reaching the server (${(e as Error).message || 'network error'}): usually an ad or privacy blocker`;
+    }
+    const [checked, plain] = await Promise.all([tryLoad(u, true), tryLoad(u, false)]);
+    out.push(`${host}: ${fetched} · as a picture: ${plain} · with the export check: ${checked}`);
+  }
+  return out;
+}
+
 /** Forget what's known about this one picture (looked-up result, failed loads) and look it up again. */
 export async function lookAgain(kind: EntityKind, name: string, artist: string): Promise<string> {
   const key = entityKey(kind, name, artist);
-  for (const u of [resolved.get(key), hintFn(kind, name, artist), overrides.get(key)?.src]) if (u) broken.delete(u);
+  for (const u of [resolved.get(key), hintFn(kind, name, artist), overrides.get(key)?.src])
+    if (u) for (const v of [u, ...otherCopies(u)]) {
+      broken.delete(v);
+      plainOnly.delete(v);
+    }
   resolved.delete(key);
   retrying.delete(key);
   await db.imgcache.delete(key).catch(() => {});

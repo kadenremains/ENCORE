@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { reportBroken, useEntityImage } from '../lib/images';
+import { needsPlain, reportBroken, retryPlain, useEntityImage } from '../lib/images';
 import type { EntityKind } from '../lib/types';
 import type { ImageShape } from '../editor/model';
 import { formatInt } from '../lib/fmt';
@@ -71,11 +71,13 @@ export function EntityImg({ kind, name, artist, size, shape = 'square', style, f
     <div style={{ ...dim, borderRadius: radius, overflow: 'hidden', position: 'relative', background: 'rgba(127,127,127,0.2)', ...style }}>
       <img
         src={img.src}
-        crossOrigin={img.src.startsWith('data:') ? undefined : 'anonymous'}
+        key={`${img.src}${needsPlain(img.src) ? '#plain' : ''}`}
+        crossOrigin={img.src.startsWith('data:') || needsPlain(img.src) ? undefined : 'anonymous'}
         alt=""
         draggable={false}
-        // a dead link: the next picture in line takes its place (or the placeholder)
-        onError={() => reportBroken(img.src)}
+        // didn't load: once more as a plain picture, then the next picture in line takes its place
+        // (another copy of the cover, a looked-up one, or the placeholder)
+        onError={() => retryPlain(img.src) || reportBroken(img.src)}
         style={{
           width: '100%',
           height: '100%',
