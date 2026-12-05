@@ -1,3 +1,4 @@
+import { formatDate } from '../../lib/fmt';
 import { useRangeStats } from './useRangeStats';
 import { usePrefs } from '../../lib/prefs';
 import { ACCOUNT_BG_KEY, bigAvatar, getOverride, reportBroken, useImagesVersion, useWorkingPicture } from '../../lib/images';
@@ -81,7 +82,7 @@ export function Overview() {
             value: t.value,
             axis: i % Math.max(1, Math.ceil(tl.length / 8)) === 0 ? t.label : '',
             afterBreak: t.afterBreak,
-            tip: `${t.start.toLocaleDateString(undefined, { month: 'short', day: tl.length > 60 || t.label.length > 4 ? 'numeric' : undefined, year: 'numeric' })} · ${fmtNum(t.value)} plays${breakNote(t.afterBreak)}`,
+            tip: `${formatDate(t.start, { month: 'short', day: tl.length > 60 || t.label.length > 4 ? 'numeric' : undefined, year: 'numeric' })} · ${fmtNum(t.value)} plays${breakNote(t.afterBreak)}`,
           }))}
         />
       </Panel>
@@ -126,7 +127,7 @@ export function Overview() {
               m.item ? (
                 <a key={m.month.getTime()} className="era" href={entityPath('artist', m.item.name, m.item.artist)}>
                   <EntityImg kind="artist" name={m.item.name} artist={m.item.artist} shape="square" />
-                  <span className="era-month">{m.month.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })}</span>
+                  <span className="era-month">{formatDate(m.month, { month: 'short', year: '2-digit' })}</span>
                   <span className="era-name">{m.item.name}</span>
                 </a>
               ) : null,

@@ -15,16 +15,15 @@ import { lookAccountChecked, useLook } from './lib/look';
 import { LookPicker } from './views/LookPicker';
 import { runMaintenance } from './lib/maintenance';
 import { maybeSyncLastfmFriends, startFriendCleanup } from './lib/friends';
-import { useEditor } from './editor/editorStore';
 import { usePrefs } from './lib/prefs';
 import { applyAppSettings, getAppSettings } from './lib/appSettings';
 import { applyUpdate, startUpdateChecks, useUpdate } from './lib/updates';
-import { ArtistSettings } from './views/ArtistSettings';
 
 // loaded when first opened: Create and the wrapped editor (graphics renderer, image exporter) and Settings
 const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
 const Create = lazy(() => import('./views/Create').then((m) => ({ default: m.Create })));
 const Settings = lazy(() => import('./views/Settings').then((m) => ({ default: m.Settings })));
+const ArtistSettings = lazy(() => import('./views/ArtistSettings').then((m) => ({ default: m.ArtistSettings })));
 const Compare = lazy(() => import('./views/Compare').then((m) => ({ default: m.Compare })));
 const FriendsPage = lazy(() => import('./views/Friends').then((m) => ({ default: m.Friends })));
 const FriendProfile = lazy(() => import('./views/Friends').then((m) => ({ default: m.FriendProfile })));
@@ -41,11 +40,8 @@ function startCloud() {
   initCloud({
     getSettings: getAppSettings,
     applySettings: applyAppSettings,
-    onProjectChanged: (p, id) => {
-      const ed = useEditor.getState();
-      if (ed.project?.id !== id) return;
-      if (p && p.updated > ed.project.updated) ed.load(p);
-    },
+    // the editor (loaded only once it's opened) takes the newer copy if that wrapped is open
+    onProjectChanged: (project, id) => window.dispatchEvent(new CustomEvent('sw:project', { detail: { project, id } })),
   });
 }
 
@@ -133,7 +129,11 @@ function Main() {
       page = <EntityView key={`${route.kind}${route.artist}${route.title}`} kind={route.kind} artist={route.artist} title={route.title} />;
       break;
     case 'artistSettings':
-      page = <ArtistSettings key={route.artist} artist={route.artist} />;
+      page = (
+        <Suspense fallback={loading}>
+          <ArtistSettings key={route.artist} artist={route.artist} />
+        </Suspense>
+      );
       break;
     case 'history':
       page = <History view={route.view} />;

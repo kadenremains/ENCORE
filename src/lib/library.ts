@@ -348,6 +348,22 @@ export function dayToDate(dayNum: number) {
   return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
 
+/**
+ * The month a day number falls in, as year × 12 + month (0–11): what
+ * `dayToDate(d).getFullYear() * 12 + dayToDate(d).getMonth()` gives, worked out with plain
+ * arithmetic (days → civil date), so counting a whole history by month makes no Dates.
+ */
+export function monthOfDay(dayNum: number) {
+  const z = dayNum + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const m = mp < 10 ? mp + 2 : mp - 10; // 0 = January
+  return (yoe + era * 400 + (m < 2 ? 1 : 0)) * 12 + m;
+}
+
 export interface Ranked {
   idx: number;
   count: number;
@@ -601,14 +617,22 @@ export class RangeStats {
   /** The most plays of one track in a single day. */
   obsession(): { track: number; day: number; count: number } | null {
     return this.memo('obsession', () => {
+      // plays are in time order, so one day's counts at a time: a small map, emptied each new day
       const m = new Map<number, number>();
+      let day = -1;
       let best: { track: number; day: number; count: number } | null = null;
+      const { artist, track, day: days } = this.lib;
+      const hidden = this.hidden.size ? this.hidden : null;
       for (let i = this.lo; i < this.hi; i++) {
-        if (this.hidden.has(this.lib.artist[i])) continue;
-        const key = this.lib.day[i] * 4194304 + this.lib.track[i]; // safe combo while tracks < 4M
-        const c = (m.get(key) ?? 0) + 1;
-        m.set(key, c);
-        if (!best || c > best.count) best = { track: this.lib.track[i], day: this.lib.day[i], count: c };
+        if (hidden?.has(artist[i])) continue;
+        if (days[i] !== day) {
+          day = days[i];
+          m.clear();
+        }
+        const t = track[i];
+        const c = (m.get(t) ?? 0) + 1;
+        m.set(t, c);
+        if (!best || c > best.count) best = { track: t, day, count: c };
       }
       return best;
     });
@@ -687,29 +711,41 @@ export class RangeStats {
   topPerMonth(kind: EntityKind): { month: Date; item: RankedItem | null; count: number }[] {
     return this.memo(`tpm:${kind}`, () => {
       const col = this.column(kind);
-      const months = new Map<number, Map<number, number>>();
+      const { artist, day: days } = this.lib;
+      const hidden = this.hidden.size ? this.hidden : null;
+      // plays are in time order: count one month at a time in one map, and note its #1 when the month ends
+      const out: { month: Date; item: RankedItem | null; count: number }[] = [];
+      const m = new Map<number, number>();
+      let mk = -1;
+      let lastDay = -1;
+      const finish = () => {
+        if (mk < 0 || !m.size) return;
+        let best = -1;
+        let bc = 0;
+        for (const [k, c] of m) {
+          if (c > bc) {
+            best = k;
+            bc = c;
+          }
+        }
+        out.push({ month: new Date(Math.floor(mk / 12), mk % 12, 1), item: this.item(kind, { idx: best, count: bc }, 1), count: bc });
+        m.clear();
+      };
       for (let i = this.lo; i < this.hi; i++) {
         const v = col[i];
-        if (v < 0 || this.hidden.has(this.lib.artist[i])) continue;
-        const d = dayToDate(this.lib.day[i]);
-        const mk = d.getFullYear() * 12 + d.getMonth();
-        let m = months.get(mk);
-        if (!m) months.set(mk, (m = new Map()));
+        if (v < 0 || hidden?.has(artist[i])) continue;
+        if (days[i] !== lastDay) {
+          lastDay = days[i];
+          const k = monthOfDay(lastDay);
+          if (k !== mk) {
+            finish();
+            mk = k;
+          }
+        }
         m.set(v, (m.get(v) ?? 0) + 1);
       }
-      return [...months.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .map(([mk, m]) => {
-          let best = -1;
-          let bc = 0;
-          for (const [k, c] of m) {
-            if (c > bc) {
-              best = k;
-              bc = c;
-            }
-          }
-          return { month: new Date(Math.floor(mk / 12), mk % 12, 1), item: best >= 0 ? this.item(kind, { idx: best, count: bc }, 1) : null, count: bc };
-        });
+      finish();
+      return out;
     });
   }
 
@@ -733,9 +769,10 @@ export class RangeStats {
   monthTable(): { month: Date; plays: number; artists: number; top: RankedItem | null; topTrack: RankedItem | null }[] {
     return this.memo('monthTable', () => {
       const rows = new Map<number, { plays: number; artists: Map<number, number>; tracks: Map<number, number> }>();
+      let lastDay = -1;
+      let mk = 0;
       for (let i = this.lo; i < this.hi; i++) {
-        const d = dayToDate(this.lib.day[i]);
-        const mk = d.getFullYear() * 12 + d.getMonth();
+        if (this.lib.day[i] !== lastDay) mk = monthOfDay((lastDay = this.lib.day[i]));
         let r = rows.get(mk);
         if (!r) rows.set(mk, (r = { plays: 0, artists: new Map(), tracks: new Map() }));
         r.plays++;
@@ -904,14 +941,15 @@ export function entityAllTime(lib: Library, kind: EntityKind, idx: number): Enti
     let first = 0;
     let last = 0;
     const months = new Map<number, number>();
+    let lastDay = -1;
+    let mk = 0;
     for (let i = 0; i < lib.n; i++) {
       if (col[i] !== idx) continue;
       if (!plays) first = lib.ts[i];
       plays++;
       imported += lib.src[i];
       last = lib.ts[i];
-      const d = dayToDate(lib.day[i]);
-      const mk = d.getFullYear() * 12 + d.getMonth();
+      if (lib.day[i] !== lastDay) mk = monthOfDay((lastDay = lib.day[i]));
       months.set(mk, (months.get(mk) ?? 0) + 1);
     }
     // continuous monthly series from first play to now

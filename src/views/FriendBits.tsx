@@ -4,7 +4,7 @@ import { routePath } from '../router';
 import { Placeholder, fmtNum } from '../render/primitives';
 import { reportBroken, useWorkingPicture } from '../lib/images';
 import { cachedAllArtists, friendLibrary, historyState, useFriends, type Friend } from '../lib/friends';
-import { artistKey } from '../lib/compare';
+import { norm as artistKey } from '../lib/mismatches';
 import { findEntity } from '../lib/library';
 import type { EntityKind } from '../lib/types';
 

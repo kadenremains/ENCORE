@@ -1,3 +1,4 @@
+import { formatDate } from '../../lib/fmt';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../store';
 import { getStats, milestones, type MilestoneStep } from '../../lib/library';
@@ -54,8 +55,8 @@ export function Records() {
       <div className="records">
         <Rec label="Total scrobbles" value={fmtNum(all.total)} sub={`${fmtNum(all.unique('artist'))} artists · ${fmtNum(all.unique('track'))} songs`} />
         {data.day && <Rec label="Biggest day" value={fmtNum(data.day.count)} sub={fmtDay(data.day.day)} />}
-        {data.week && <Rec label="Biggest week" value={fmtNum(data.week.value)} sub={`week of ${data.week.start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`} />}
-        {data.month && <Rec label="Biggest month" value={fmtNum(data.month.value)} sub={data.month.start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} />}
+        {data.week && <Rec label="Biggest week" value={fmtNum(data.week.value)} sub={`week of ${formatDate(data.week.start, { month: 'short', day: 'numeric', year: 'numeric' })}`} />}
+        {data.month && <Rec label="Biggest month" value={fmtNum(data.month.value)} sub={formatDate(data.month.start, { month: 'long', year: 'numeric' })} />}
         {data.year && <Rec label="Biggest year" value={fmtNum(data.year.value)} sub={String(data.year.start.getFullYear())} />}
         {data.streak && <Rec label="Longest streak" value={`${fmtNum(data.streak.days)} days`} sub={`${fmtDay(data.streak.start, { month: 'short', day: 'numeric', year: 'numeric' })} – ${fmtDay(data.streak.end, { month: 'short', day: 'numeric', year: 'numeric' })}`} />}
         {data.aStreak && <Rec label="Longest artist streak" value={`${fmtNum(data.aStreak.streak.days)} days`} sub={ar(data.aStreak.artist)} href={entityPath('artist', ar(data.aStreak.artist), ar(data.aStreak.artist))} />}
@@ -157,7 +158,7 @@ function Eras() {
           m.item ? (
             <a key={m.month.getTime()} className="era" href={entityPath(kind, m.item.name, m.item.artist)}>
               <EntityImg kind={kind} name={m.item.name} artist={m.item.artist} shape="square" />
-              <span className="era-month">{m.month.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })}</span>
+              <span className="era-month">{formatDate(m.month, { month: 'short', year: '2-digit' })}</span>
               <span className="era-name">{m.item.name}</span>
               {kind !== 'artist' && <span className="era-by">{m.item.artist}</span>}
             </a>

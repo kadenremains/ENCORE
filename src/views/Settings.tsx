@@ -1,3 +1,4 @@
+import { formatDate } from '../lib/fmt';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../store';
 import { routePath, type SettingsTab } from '../router';
@@ -19,7 +20,8 @@ import { deliverFiles } from '../lib/share';
 import { buildId, checkForUpdate } from '../lib/updates';
 import { API_URL } from '../config';
 import { SinglesSettings } from './stats/Singles';
-import { CleanupTab, useOpenMismatches } from './Cleanup';
+import { CleanupTab } from './Cleanup';
+import { useOpenMismatches } from './MismatchLinks';
 import { ImagesManager } from './ImagesManager';
 import { MyPictureControls } from '../ui/MyPicture';
 import { SignInWaiting } from '../ui/SignInWaiting';
@@ -151,7 +153,7 @@ function BatchesGroup() {
   const [open, setOpen] = useState<number | null>(null);
   const [limit, setLimit] = useState(8);
   const b = lib?.batches;
-  const fmtWhen = (t: number) => new Date(t * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: usePrefs.getState().hour12 });
+  const fmtWhen = (t: number) => formatDate(new Date(t * 1000), { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: usePrefs.getState().hour12 });
   return (
     <Group
       title="Batch-scrobbled plays"
@@ -468,7 +470,7 @@ function StatsTab() {
   const [ms, setMs] = useState(loadMilestonePrefs);
   const gaps = stats.gaps();
   const gapDays = gaps.reduce((n, g) => n + g.end - g.start + 1, 0);
-  const fmtGap = (d: number) => dayToDate(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const fmtGap = (d: number) => formatDate(dayToDate(d), { month: 'short', day: 'numeric', year: 'numeric' });
 
   return (
     <>

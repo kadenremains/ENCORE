@@ -8,7 +8,7 @@ import type { EntityKind } from '../../lib/types';
 import type { Ranked } from '../../lib/library';
 import { EmptyRange } from './Overview';
 import { SinglesLink } from './Singles';
-import { MismatchLink } from '../Cleanup';
+import { MismatchLink } from '../MismatchLinks';
 import { getPrefs } from '../../lib/prefs';
 
 type Sort = 'plays' | 'climbing' | 'falling' | 'new' | 'recent';

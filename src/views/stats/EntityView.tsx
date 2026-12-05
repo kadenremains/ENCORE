@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useRangeStats, useScope } from './useRangeStats';
 import { KIND_LABEL, fmtPct, pct } from './helpers';
 import { AreaSpark, BarChart, CalendarHeatmap, Delta, Kpi, Ledger, Move, Panel, WEEKDAYS, fmtDate, fmtDay, fmtHour, type LedgerItem } from '../../ui/charts';
@@ -6,14 +6,16 @@ import { EntityImg, fmtNum } from '../../render/primitives';
 import { entityPath, routePath } from '../../router';
 import { dayToDate, entityAllTime, entityAllTimeWeeks, entityRangeStats, findEntity, getStats, localDay, type Library } from '../../lib/library';
 import type { EntityKind } from '../../lib/types';
-import { ImageEditor } from '../../ui/ImageEditor';
 import { SingleNote } from './Singles';
-import { MismatchNote } from '../Cleanup';
+import { MismatchNote } from '../MismatchLinks';
 import { PlaysList } from './History';
 import { VsFriends } from '../FriendBits';
 import { useApp } from '../../store';
 import { albumKey } from '../../lib/library';
 import { finalArtist, mergedAway } from '../../lib/artistMerge';
+
+// the picture editor loads the first time it's opened
+const ImageEditor = lazy(() => import('../../ui/ImageEditor').then((m) => ({ default: m.ImageEditor })));
 
 export function EntityView({ kind, title, artist }: { kind: EntityKind; title: string; artist: string }) {
   const { lib, stats, prev, label, cmpLabel, range } = useRangeStats();
@@ -184,7 +186,11 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
       {!scope && kind === 'track' && lib.tracks[idx].single && <SingleNote singleKey={lib.tracks[idx].single!} />}
       {!scope && <MismatchNote kind={kind} name={name} artist={artistName} />}
 
-      {editImg && <ImageEditor entity={{ kind, name, artist: artistName }} onClose={() => setEditImg(false)} />}
+      {editImg && (
+        <Suspense fallback={null}>
+          <ImageEditor entity={{ kind, name, artist: artistName }} onClose={() => setEditImg(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

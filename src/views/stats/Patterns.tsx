@@ -1,3 +1,4 @@
+import { formatDate } from '../../lib/fmt';
 import { useMemo, useState } from 'react';
 import { useRangeStats } from './useRangeStats';
 import { BarChart, CalendarHeatmap, Delta, Kpi, Panel, Punchcard, fmtDay } from '../../ui/charts';
@@ -85,7 +86,7 @@ export function Patterns() {
             value: t.value,
             axis: i % Math.max(1, Math.ceil(tl.length / 8)) === 0 ? t.label : '',
             afterBreak: t.afterBreak,
-            tip: `${bucket === 'week' ? 'Week of ' : ''}${t.start.toLocaleDateString(undefined, bucket === 'year' ? { year: 'numeric' } : bucket === 'month' ? { month: 'long', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })} · ${fmtNum(t.value)} plays${breakNote(t.afterBreak)}`,
+            tip: `${bucket === 'week' ? 'Week of ' : ''}${formatDate(t.start, bucket === 'year' ? { year: 'numeric' } : bucket === 'month' ? { month: 'long', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })} · ${fmtNum(t.value)} plays${breakNote(t.afterBreak)}`,
           }))}
         />
       </Panel>
@@ -132,7 +133,7 @@ export function Patterns() {
             <tbody>
               {[...months].reverse().map((m) => (
                 <tr key={m.month.getTime()}>
-                  <td>{m.month.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</td>
+                  <td>{formatDate(m.month, { month: 'short', year: 'numeric' })}</td>
                   <td className="t-muted">{m.top && <a href={entityPath('artist', m.top.name, m.top.artist)}>{m.top.name}</a>}</td>
                   <td className="num">
                     {fmtNum(m.plays)}

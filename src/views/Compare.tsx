@@ -1,3 +1,4 @@
+import { formatDate } from '../lib/fmt';
 import { useEffect, useState } from 'react';
 import { useApp } from '../store';
 import { navigate, routePath, entityPath } from '../router';
@@ -153,7 +154,7 @@ function Versus({ name }: { name: string }) {
 
       <Panel title="Match over time">
         {cmp.overTime ? (
-          <BarChart height={140} data={cmp.overTime.map((m, i) => ({ label: m.month.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }), value: m.score, axis: i % Math.max(1, Math.ceil(cmp.overTime!.length / 8)) === 0 ? m.month.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }) : '', tip: `${m.month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} · ${m.score}% match` }))} />
+          <BarChart height={140} data={cmp.overTime.map((m, i) => ({ label: formatDate(m.month, { month: 'short', year: '2-digit' }), value: m.score, axis: i % Math.max(1, Math.ceil(cmp.overTime!.length / 8)) === 0 ? formatDate(m.month, { month: 'short', year: '2-digit' }) : '', tip: `${formatDate(m.month, { month: 'long', year: 'numeric' })} · ${m.score}% match` }))} />
         ) : full ? (
           <p className="muted small">Not enough months where you both listened in {label}.</p>
         ) : (
@@ -327,7 +328,7 @@ function OnlyList({ items, who, empty, link }: { items: { name: string; plays: n
 }
 
 function Firsts({ firsts, them }: { firsts: NonNullable<Comparison['firsts']>; them: string }) {
-  const date = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const date = (t: number) => formatDate(new Date(t * 1000), { month: 'short', day: 'numeric', year: 'numeric' });
   const gap = (d: number) => (d >= 60 ? `${Math.round(d / 30)} months` : `${d} day${d === 1 ? '' : 's'}`);
   const mine = firsts.filter((f) => f.first === 'me' && !f.beforeOther);
   const theirs = firsts.filter((f) => f.first === 'them' && !f.beforeOther);

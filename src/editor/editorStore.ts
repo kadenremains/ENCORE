@@ -56,6 +56,13 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saveNow(true);
   });
+  // a newer copy of the open wrapped synced from another device (App passes on what the cloud sync heard)
+  window.addEventListener('sw:project', (e) => {
+    const { project: p, id } = (e as CustomEvent<{ project: Project | null; id: string }>).detail;
+    const ed = useEditor.getState();
+    if (ed.project?.id !== id) return;
+    if (p && p.updated > ed.project.updated) ed.load(p);
+  });
 }
 
 /**

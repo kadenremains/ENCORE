@@ -12,7 +12,7 @@ export const formatInt = (n: number) => numberFormat.format(Math.round(n));
 
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** `date.toLocaleDateString(undefined, opts)`, with the formatter kept for next time. */
+/** `date.toLocaleDateString(undefined, opts)` (or `toLocaleTimeString` / `toLocaleString` with time options), with the formatter kept for next time. */
 export function formatDate(d: Date, opts: Intl.DateTimeFormatOptions): string {
   const key = JSON.stringify(opts);
   let f = dateFormats.get(key);

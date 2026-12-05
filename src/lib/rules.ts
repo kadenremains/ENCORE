@@ -198,18 +198,22 @@ export function applyRulesAfterMerges(before: StoredScrobble[], merged: StoredSc
 export type NameIndex = Record<RuleField, { artist: string; name: string; plays: number }[]>;
 
 export function nameIndex(rows: StoredScrobble[]): NameIndex {
-  const maps = { artist: new Map<string, number>(), album: new Map<string, number>(), track: new Map<string, number>() };
+  // per artist: its plays, and its albums' and songs' plays (maps inside maps: no joined-up keys to build per play)
+  const byArtist = new Map<string, { plays: number; album: Map<string, number>; track: Map<string, number> }>();
   for (const r of rows) {
-    maps.artist.set(`${r.ar}\u0000${r.ar}`, (maps.artist.get(`${r.ar}\u0000${r.ar}`) ?? 0) + 1);
-    if (r.al) maps.album.set(`${r.ar}\u0000${r.al}`, (maps.album.get(`${r.ar}\u0000${r.al}`) ?? 0) + 1);
-    maps.track.set(`${r.ar}\u0000${r.tr}`, (maps.track.get(`${r.ar}\u0000${r.tr}`) ?? 0) + 1);
+    let a = byArtist.get(r.ar);
+    if (!a) byArtist.set(r.ar, (a = { plays: 0, album: new Map(), track: new Map() }));
+    a.plays++;
+    if (r.al) a.album.set(r.al, (a.album.get(r.al) ?? 0) + 1);
+    a.track.set(r.tr, (a.track.get(r.tr) ?? 0) + 1);
   }
-  const list = (m: Map<string, number>) =>
-    [...m].map(([k, plays]) => {
-      const [artist, name] = k.split('\u0000');
-      return { artist, name, plays };
-    });
-  return { artist: list(maps.artist), album: list(maps.album), track: list(maps.track) };
+  const out: NameIndex = { artist: [], album: [], track: [] };
+  for (const [artist, a] of byArtist) {
+    out.artist.push({ artist, name: artist, plays: a.plays });
+    for (const [name, plays] of a.album) out.album.push({ artist, name, plays });
+    for (const [name, plays] of a.track) out.track.push({ artist, name, plays });
+  }
+  return out;
 }
 
 export interface RulePreview {

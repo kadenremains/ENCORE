@@ -4,6 +4,7 @@ import { Patterns } from './Patterns';
 import { EntityImg, fmtNum } from '../../render/primitives';
 import { entityPath, routePath } from '../../router';
 import { usePrefs } from '../../lib/prefs';
+import { formatDate } from '../../lib/fmt';
 import type { Library } from '../../lib/library';
 import type { EntityKind } from '../../lib/types';
 
@@ -65,7 +66,7 @@ export function PlaysList({ kind, idx }: { kind: EntityKind; idx: number }) {
 
 /* ------------------------------------------------------------------ the list */
 
-const fmtTime = (ts: number, hour12: boolean) => new Date(ts * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12 });
+const fmtTime = (ts: number, hour12: boolean) => formatDate(new Date(ts * 1000), { hour: 'numeric', minute: '2-digit', hour12 });
 
 const fmtDayHead = (ts: number) => {
   const d = new Date(ts * 1000);
@@ -73,7 +74,7 @@ const fmtDayHead = (ts: number) => {
   const y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   if (d.toDateString() === today.toDateString()) return 'Today';
   if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDate(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 };
 
 const fmtDuration = (min: number) => {

@@ -1,14 +1,15 @@
 import { fmtHourPref, usePrefs } from '../lib/prefs';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { dayToDate } from '../lib/library';
+import { formatDate } from '../lib/fmt';
 import type { EntityKind } from '../lib/types';
 import { EntityImg, fmtNum } from '../render/primitives';
 
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /** Hour label in the clock style picked in Settings (3p or 15:00). */
 export const fmtHour = (h: number) => fmtHourPref(h);
-export const fmtDate = (ts: number, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }) => new Date(ts * 1000).toLocaleDateString(undefined, opts);
-export const fmtDay = (d: number, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) => dayToDate(d).toLocaleDateString(undefined, opts);
+export const fmtDate = (ts: number, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }) => formatDate(new Date(ts * 1000), opts);
+export const fmtDay = (d: number, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) => formatDate(dayToDate(d), opts);
 
 /* ---------------- delta vs comparison period ---------------- */
 
@@ -200,7 +201,7 @@ export function CalendarHeatmap({ counts, startDay, endDay, onPick }: { counts: 
     const x = LEFT + w * (C + G);
     if (x + 26 > W) break;
     if (months.length && x - months[months.length - 1].x < 30) months.pop();
-    months.push({ x, label: d.toLocaleDateString(undefined, { month: 'short' }) });
+    months.push({ x, label: formatDate(d, { month: 'short' }) });
   }
 
   return (
@@ -321,11 +322,11 @@ export function AreaSpark({ data, unit = 'month', height = 120, highlight }: { d
   }
   const years = data.map((d, i) => ({ i, d })).filter(({ d, i }) => i > 0 && d.start.getFullYear() !== data[i - 1].start.getFullYear());
   const yStep = Math.max(1, Math.ceil(years.length / 8));
-  const day = (t: Date, year: boolean) => t.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
+  const day = (t: Date, year: boolean) => formatDate(t, year ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
   const tip = (d: { start: Date; end?: Date; value: number }) =>
     unit === 'week'
       ? `${d.end ? `${day(d.start, d.start.getFullYear() !== d.end.getFullYear())} – ${day(d.end, true)}` : `Week of ${day(d.start, true)}`} · ${fmtNum(d.value)} plays`
-      : `${d.start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} · ${fmtNum(d.value)} plays`;
+      : `${formatDate(d.start, { month: 'long', year: 'numeric' })} · ${fmtNum(d.value)} plays`;
   return (
     <div className="spark">
       <div className="barchart-tip">{hover !== null ? tip(data[hover]) : ' '}</div>
