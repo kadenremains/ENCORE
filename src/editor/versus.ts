@@ -2,6 +2,7 @@ import { FORMATS, THEMES, makeBlock, uid, type Block, type Project, type ShapeBl
 import type { Comparison, Side } from '../lib/compare';
 import { useApp } from '../store';
 import { getPrefs } from '../lib/prefs';
+import { formatInt } from '../lib/fmt';
 
 /**
  * A "You vs. them" wrapped. It's made of ordinary text and shape blocks (all editable), each one
@@ -9,7 +10,7 @@ import { getPrefs } from '../lib/prefs';
  * the numbers are filled in from a fresh comparison whenever it's opened (see versusBlank.ts).
  */
 
-const fmt = (n: number) => Math.round(n).toLocaleString();
+const fmt = formatInt;
 const W = 1080;
 const P = 96;
 const IW = W - P * 2;

@@ -1,4 +1,5 @@
 import type { RangePreset, RangeSpec, TimeRange } from './types';
+import { formatDate } from './fmt';
 
 export const RANGE_PRESETS: { value: RangePreset; label: string }[] = [
   { value: 'this-year', label: 'This year' },
@@ -100,7 +101,7 @@ function previousDates(spec: RangeSpec, r: TimeRange): TimeRange {
   return { from: r.from - len, to: r.from };
 }
 
-const fmt = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString(undefined, opts);
+const fmt = formatDate;
 
 export function rangeLabel(spec: RangeSpec, r: TimeRange, firstScrobble?: number): string {
   const now = new Date();

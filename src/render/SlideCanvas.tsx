@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties, type ReactNode } from 'react';
+import { forwardRef, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { Library } from '../lib/library';
 import type { Project, Slide, Theme } from '../editor/model';
 import { BlockView, type RenderCtx } from './blocks';
@@ -41,8 +41,8 @@ interface Props {
 
 /** A slide rendered at its true pixel size (e.g. 1080×1920). Scale it with CSS outside. */
 export const SlideCanvas = forwardRef<HTMLDivElement, Props>(function SlideCanvas({ lib, project, slide, username, children, style }, ref) {
-  const theme = slideTheme(project, slide);
-  const ctx: RenderCtx = { lib, project, theme, username };
+  const ctx = useRenderCtx(lib, project, slide, username);
+  const { theme } = ctx;
   return (
     <div
       ref={ref}
@@ -67,6 +67,19 @@ export const SlideCanvas = forwardRef<HTMLDivElement, Props>(function SlideCanva
     </div>
   );
 });
+
+/**
+ * What every block on a slide draws from. The editor makes a new project object on every edit, so
+ * this keeps the same context while the parts blocks use (the slide's theme, the range, hidden
+ * artists, minutes per play) stay the same: then BlockView's memo lets untouched blocks skip
+ * redrawing. (Blocks read nothing else from the project.)
+ */
+export function useRenderCtx(lib: Library, project: Project, slide: Slide, username: string): RenderCtx {
+  const theme = slideTheme(project, slide);
+  const key = JSON.stringify([theme, project.range, project.hideArtists ?? null, project.avgTrackMinutes]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- by value: the key covers what blocks read
+  return useMemo(() => ({ lib, project, theme, username }), [lib, username, key]);
+}
 
 /** Thin inset frame with corner brackets, in the style of archival review cards. */
 function Frame({ w, h, color }: { w: number; h: number; color: string }) {

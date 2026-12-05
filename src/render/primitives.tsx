@@ -2,8 +2,9 @@ import type { CSSProperties } from 'react';
 import { reportBroken, useEntityImage } from '../lib/images';
 import type { EntityKind } from '../lib/types';
 import type { ImageShape } from '../editor/model';
+import { formatInt } from '../lib/fmt';
 
-export const fmtNum = (n: number) => Math.round(n).toLocaleString();
+export const fmtNum = formatInt;
 
 export function compact(n: number) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1).replace(/\.0$/, '') + 'M';

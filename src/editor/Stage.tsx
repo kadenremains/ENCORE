@@ -28,6 +28,9 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
   const [avail, setAvail] = useState({ w: 800, h: 800 });
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
   const drag = useRef<DragState | null>(null);
+  // the latest pointer move, applied on the next frame (see onPointerMove)
+  const pending = useRef<{ clientX: number; clientY: number; altKey: boolean; shiftKey: boolean } | null>(null);
+  const frameReq = useRef(0);
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -57,7 +60,21 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
     drag.current = { id: b.id, mode, sx: e.clientX, sy: e.clientY, orig: { x: b.x, y: b.y, w: b.w, h: b.h }, moved: false };
   };
 
+  // Touchscreens send moves faster than the screen redraws (up to 120 a second): keep the latest
+  // and apply it once per frame.
   const onPointerMove = (e: RPointerEvent) => {
+    if (!drag.current) return;
+    pending.current = { clientX: e.clientX, clientY: e.clientY, altKey: e.altKey, shiftKey: e.shiftKey };
+    if (!frameReq.current)
+      frameReq.current = requestAnimationFrame(() => {
+        frameReq.current = 0;
+        const m = pending.current;
+        pending.current = null;
+        if (m) applyMove(m);
+      });
+  };
+
+  const applyMove = (e: { clientX: number; clientY: number; altKey: boolean; shiftKey: boolean }) => {
     const d = drag.current;
     if (!d) return;
     const dx = (e.clientX - d.sx) / scale;
@@ -169,6 +186,11 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
   };
 
   const onPointerUp = () => {
+    // the last move still lands where the finger let go
+    cancelAnimationFrame(frameReq.current);
+    frameReq.current = 0;
+    if (pending.current) applyMove(pending.current);
+    pending.current = null;
     drag.current = null;
     setGuides({ x: [], y: [] });
   };
@@ -181,6 +203,7 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
         <div style={{ width: W * scale, height: H * scale, position: 'relative', margin: pad }} className="stage-canvas">
           <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0 }}>
             <SlideCanvas lib={lib} project={project} slide={slide} username={username}>
+              {/* moves and lifts bubble up here from the block or handle being dragged (it holds the pointer) */}
               <div className="overlay" onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
                 {slide.blocks.map((b) =>
                   b.hidden ? null : (
@@ -189,8 +212,6 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
                       className={`hitbox ${b.id === selectedId ? 'sel' : ''} ${b.locked ? 'locked' : ''}`}
                       style={{ left: b.x, top: b.y, width: b.w, height: b.h, transform: b.rotation ? `rotate(${b.rotation}deg)` : undefined, outlineWidth: 2 / scale }}
                       onPointerDown={(e) => onPointerDown(e, b, 'move')}
-                      onPointerMove={onPointerMove}
-                      onPointerUp={onPointerUp}
                       onDoubleClick={() => window.dispatchEvent(new CustomEvent('sw:focus-text'))}
                     />
                   ),
@@ -204,8 +225,6 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
                           className={`handle h-${hd}`}
                           style={{ width: handleSize, height: handleSize, margin: -handleSize / 2, borderWidth: 2 / scale }}
                           onPointerDown={(e) => onPointerDown(e, selected, hd)}
-                          onPointerMove={onPointerMove}
-                          onPointerUp={onPointerUp}
                         />
                       ))}
                     <div className="dims" style={{ fontSize: 12 / scale, padding: `${2 / scale}px ${6 / scale}px`, top: -24 / scale, borderRadius: 4 / scale }}>

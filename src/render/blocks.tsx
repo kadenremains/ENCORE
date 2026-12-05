@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { memo, type CSSProperties, type ReactNode } from 'react';
 import type { Library, RangeStats } from '../lib/library';
 import { getStats, dayToDate } from '../lib/library';
 import { compareRange, previousRange, rangeLabel, resolveRange } from '../lib/range';
@@ -21,6 +21,7 @@ import {
 import { EntityImg, Movement, fmtNum, shapeRadius } from './primitives';
 import { reportBroken, useWorkingPicture } from '../lib/images';
 import type { ImageShape } from '../editor/model';
+import { formatDate } from '../lib/fmt';
 
 export interface RenderCtx {
   lib: Library;
@@ -120,7 +121,7 @@ export function fillTokens(text: string, ctx: RenderCtx, spec: RangeSpec, s: Ran
 
 /* ---------------- stat values ---------------- */
 
-const fmtDay = (d: number, year = false) => dayToDate(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
+const fmtDay = (d: number, year = false) => formatDate(dayToDate(d), year ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
 const fmtHour = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 export function statValue(s: RangeStats, id: StatId, avgMin: number): { value: string; sub: string } {
@@ -204,7 +205,11 @@ function cardStyle(ctx: RenderCtx, b: Block): CSSProperties {
   }
 }
 
-export function BlockView({ ctx, block }: { ctx: RenderCtx; block: Block }) {
+/**
+ * One block on a slide. Memoized: it redraws only when the block itself or the slide's context
+ * (theme, range, …) changes, so dragging or typing in one block doesn't redraw the rest.
+ */
+export const BlockView = memo(function BlockView({ ctx, block }: { ctx: RenderCtx; block: Block }) {
   if (block.hidden) return null;
   const p = palette(ctx, block);
   const frame: CSSProperties = {
@@ -236,7 +241,7 @@ export function BlockView({ ctx, block }: { ctx: RenderCtx; block: Block }) {
       <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>{renderBody(ctx, block)}</div>
     </div>
   );
-}
+});
 
 function renderBody(ctx: RenderCtx, b: Block): ReactNode {
   switch (b.type) {
@@ -908,7 +913,7 @@ function MonthsView({ ctx, b }: { ctx: RenderCtx; b: MonthsBlock }) {
         <div key={d.month.getTime()} style={{ minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
           {b.showImages && d.item && <EntityImg kind={d.item.kind} name={d.item.name} artist={d.item.artist} size={img} shape={shapeFor(p, b.imageShape)} />}
           <div style={{ fontSize: font * 0.8, fontWeight: 700, color: p.accent, textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: font * 0.4 }}>
-            {d.month.toLocaleDateString(undefined, { month: 'short', ...(multiYear ? { year: '2-digit' } : {}) })}
+            {formatDate(d.month, multiYear ? { month: 'short', year: '2-digit' } : { month: 'short' })}
           </div>
           <div style={{ ...ellipsis, maxWidth: '100%', lineHeight: 1.2, ...nameStyle(p, font) }}>{d.item?.name}</div>
           {b.showCounts && <div style={{ fontSize: font * 0.75, color: p.muted }}>{fmtNum(d.count)} plays</div>}

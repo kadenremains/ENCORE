@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../store';
 import { useEditor } from '../editor/editorStore';
 import { Stage } from '../editor/Stage';
 import { Inspector } from '../editor/Inspector';
-import { BLOCK_LIBRARY, type Block, type BlockType } from '../editor/model';
+import { BLOCK_LIBRARY, type Block, type BlockType, type Project, type Slide } from '../editor/model';
+import type { Library } from '../lib/library';
 import { SlideCanvas } from '../render/SlideCanvas';
 import { deliverFiles, exportRatio, renderNodeToBlob, slugify } from '../lib/export';
 import { rangeLabel, resolveRange } from '../lib/range';
@@ -16,7 +17,21 @@ import { runComparison } from '../lib/compareRun';
 
 export function Editor({ id }: { id: string }) {
   const lib = useApp((s) => s.lib);
-  const { project, load, close, undo, redo, past, future } = useEditor();
+  // only what the top bar needs: the whole editor doesn't re-render on every edit (unchanged parts
+  // of the project keep their identity, so these only change when they really do)
+  const loaded = useEditor((s) => !!s.project);
+  const name = useEditor((s) => s.project?.name);
+  const projectRange = useEditor((s) => s.project?.range);
+  const format = useEditor((s) => s.project?.format);
+  const projectId = useEditor((s) => s.project?.id);
+  const versusFriend = useEditor((s) => (s.project?.versus && !versusFilled(s.project) ? s.project.versus.friend : null));
+  const load = useEditor((s) => s.load);
+  const close = useEditor((s) => s.close);
+  const undo = useEditor((s) => s.undo);
+  const redo = useEditor((s) => s.redo);
+  const canUndo = useEditor((s) => s.past.length > 0);
+  const canRedo = useEditor((s) => s.future.length > 0);
+  const narrow = useNarrow();
   const [zoom, setZoom] = useState<'fit' | number>('fit');
   const [mobileTab, setMobileTab] = useState<'canvas' | 'add' | 'edit'>('canvas');
   const [exporting, setExporting] = useState(false);
@@ -34,8 +49,8 @@ export function Editor({ id }: { id: string }) {
     return () => window.removeEventListener('sw:focus-text', f);
   }, []);
 
-  if (!project || !lib) return <div className="center-screen">Loading…</div>;
-  const range = resolveRange(project.range);
+  if (!loaded || !lib || !projectRange || !format) return <div className="center-screen">Loading…</div>;
+  const range = resolveRange(projectRange);
 
   return (
     <div className={`editor mtab-${mobileTab}`}>
@@ -50,16 +65,16 @@ export function Editor({ id }: { id: string }) {
           ← Back
         </button>
         <div className="topbar-title">
-          <strong>{project.name}</strong>
+          <strong>{name}</strong>
           <span className="muted">
-            {rangeLabel(project.range, range, lib.n ? lib.ts[0] : undefined)} · {project.format.w}×{project.format.h}
+            {rangeLabel(projectRange, range, lib.n ? lib.ts[0] : undefined)} · {format.w}×{format.h}
           </span>
         </div>
         <div className="row tight">
-          <button className="icon-btn" disabled={!past.length} onClick={undo} title="Undo (⌘Z)">
+          <button className="icon-btn" disabled={!canUndo} onClick={undo} title="Undo (⌘Z)">
             ↶
           </button>
-          <button className="icon-btn" disabled={!future.length} onClick={redo} title="Redo (⇧⌘Z)">
+          <button className="icon-btn" disabled={!canRedo} onClick={redo} title="Redo (⇧⌘Z)">
             ↷
           </button>
           <select className="select zoom" value={String(zoom)} onChange={(e) => setZoom(e.target.value === 'fit' ? 'fit' : Number(e.target.value))}>
@@ -75,19 +90,22 @@ export function Editor({ id }: { id: string }) {
         </div>
       </header>
 
+      {/* on a phone only one panel shows at a time: the hidden ones aren't drawn at all */}
       <aside className="left-panel">
-        <AddBlocks onAdd={() => setMobileTab('edit')} />
-        <Slides />
-        <Layers />
+        {(!narrow || mobileTab === 'add') && (
+          <>
+            <AddBlocks onAdd={() => setMobileTab('edit')} />
+            <Slides />
+            <Layers />
+          </>
+        )}
       </aside>
 
       <main className="center-panel">
         <Stage zoom={zoom} />
       </main>
 
-      <aside className="right-panel">
-        <Inspector />
-      </aside>
+      <aside className="right-panel">{(!narrow || mobileTab === 'edit') && <Inspector />}</aside>
 
       <nav className="mobile-tabs">
         <button className={mobileTab === 'add' ? 'on' : ''} onClick={() => setMobileTab('add')}>
@@ -102,8 +120,20 @@ export function Editor({ id }: { id: string }) {
       </nav>
 
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
-      {project.versus && !versusFilled(project) && <VersusReload key={project.id} friend={project.versus.friend} />}
+      {versusFriend && <VersusReload key={projectId} friend={versusFriend} />}
     </div>
+  );
+}
+
+/** Phone layout (one panel at a time), as the stylesheet decides it. */
+const narrowQuery = typeof window !== 'undefined' ? matchMedia('(max-width: 900px)') : null;
+function useNarrow() {
+  return useSyncExternalStore(
+    (cb) => {
+      narrowQuery?.addEventListener('change', cb);
+      return () => narrowQuery?.removeEventListener('change', cb);
+    },
+    () => !!narrowQuery?.matches,
   );
 }
 
@@ -141,7 +171,16 @@ function BlockIcon({ type }: { type: BlockType }) {
 function Slides() {
   const lib = useApp((s) => s.lib)!;
   const username = useApp((s) => s.user?.name ?? s.username);
-  const { project, slideIdx, setSlide, addSlide, duplicateSlide, deleteSlide, moveSlide, update } = useEditor();
+  const live = useEditor((s) => s.project);
+  // thumbnails follow edits a beat behind, so typing and dragging stay quick
+  const project = useDeferredValue(live);
+  const slideIdx = useEditor((s) => s.slideIdx);
+  const setSlide = useEditor((s) => s.setSlide);
+  const addSlide = useEditor((s) => s.addSlide);
+  const duplicateSlide = useEditor((s) => s.duplicateSlide);
+  const deleteSlide = useEditor((s) => s.deleteSlide);
+  const moveSlide = useEditor((s) => s.moveSlide);
+  const update = useEditor((s) => s.update);
   if (!project) return null;
   const thumbW = 92;
   const scale = thumbW / project.format.w;
@@ -156,11 +195,7 @@ function Slides() {
       <div className="slides">
         {project.slides.map((s, i) => (
           <div key={s.id} className={`slide-thumb ${i === slideIdx ? 'on' : ''}`} onClick={() => setSlide(i)}>
-            <div className="slide-thumb-canvas" style={{ width: thumbW, height: project.format.h * scale }}>
-              <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', pointerEvents: 'none' }}>
-                <SlideCanvas lib={lib} project={project} slide={s} username={username} />
-              </div>
-            </div>
+            <SlideThumb lib={lib} project={project} slide={s} username={username} width={thumbW} scale={scale} />
             <div className="slide-meta">
               <input className="slide-name" value={s.name} onClick={(e) => e.stopPropagation()} onChange={(e) => update((p) => void (p.slides[i].name = e.target.value), `slidename:${s.id}`)} />
               {i === slideIdx && (
@@ -189,6 +224,21 @@ function Slides() {
   );
 }
 
+/** A slide's thumbnail: redrawn only when that slide (or what all slides share) changes. */
+const SlideThumb = memo(
+  function SlideThumb({ lib, project, slide, username, width, scale }: { lib: Library; project: Project; slide: Slide; username: string; width: number; scale: number }) {
+    return (
+      <div className="slide-thumb-canvas" style={{ width, height: project.format.h * scale }}>
+        <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', pointerEvents: 'none' }}>
+          <SlideCanvas lib={lib} project={project} slide={slide} username={username} />
+        </div>
+      </div>
+    );
+  },
+  // the rest of the project matters to a thumbnail only through these (the canvas checks theme and range itself)
+  (a, b) => a.slide === b.slide && a.lib === b.lib && a.username === b.username && a.width === b.width && a.scale === b.scale && a.project.theme === b.project.theme && a.project.range === b.project.range && a.project.hideArtists === b.project.hideArtists && a.project.avgTrackMinutes === b.project.avgTrackMinutes && a.project.format === b.project.format,
+);
+
 function layerName(b: Block) {
   if (b.name) return b.name;
   switch (b.type) {
@@ -206,9 +256,12 @@ function layerName(b: Block) {
 }
 
 function Layers() {
-  const { project, slideIdx, selectedId, select, updateBlock } = useEditor();
-  if (!project) return null;
-  const blocks = [...project.slides[slideIdx].blocks].reverse();
+  const slide = useEditor((s) => s.project?.slides[s.slideIdx]);
+  const selectedId = useEditor((s) => s.selectedId);
+  const select = useEditor((s) => s.select);
+  const updateBlock = useEditor((s) => s.updateBlock);
+  if (!slide) return null;
+  const blocks = [...slide.blocks].reverse();
   return (
     <div className="panel-section">
       <div className="panel-title">Layers</div>

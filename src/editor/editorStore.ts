@@ -73,7 +73,60 @@ function clone<T>(x: T): T {
   return x;
 }
 
-export const useEditor = create<EditorState>((set, get) => ({
+const isPlain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+
+/**
+ * The edited copy, with every part that didn't change swapped back for the previous version's own
+ * object. An edit then only replaces the block (and slide) it touched, so everything else on the
+ * canvas, in the thumbnails and in the inspector can skip redrawing: one drag step re-renders the
+ * block being dragged, not the whole wrapped. Lists of things with ids (slides, blocks) are matched
+ * by id, so reordering keeps them too.
+ */
+export function shareUnchanged<T>(prev: T, next: T): T {
+  if (prev === next) return prev;
+  if (Array.isArray(prev) && Array.isArray(next)) {
+    const byId = new Map<unknown, unknown>();
+    for (const v of prev) if (isPlain(v) && 'id' in v) byId.set(v.id, v);
+    let same = prev.length === next.length;
+    const out = next.map((v, i) => {
+      const was = isPlain(v) && 'id' in v && byId.has(v.id) ? byId.get(v.id) : prev[i];
+      const r = shareUnchanged(was, v);
+      if (r !== prev[i]) same = false;
+      return r;
+    });
+    return (same ? prev : out) as T;
+  }
+  if (isPlain(prev) && isPlain(next)) {
+    const keys = Object.keys(next);
+    let same = keys.length === Object.keys(prev).length;
+    const out: Record<string, unknown> = {};
+    for (const k of keys) {
+      const r = k in prev ? shareUnchanged(prev[k], next[k]) : next[k];
+      out[k] = r;
+      if (r !== prev[k]) same = false;
+    }
+    return (same ? prev : out) as T;
+  }
+  return next;
+}
+
+export const useEditor = create<EditorState>((set, get) => {
+  /** Make `edited` the current version: undo history (edits with the same key a moment apart are one step), then save. */
+  const commit = (edited: Project, mergeKey?: string) => {
+    const { project, past, lastMerge } = get();
+    if (!project) return;
+    const next = { ...edited, updated: Date.now() };
+    const now = Date.now();
+    const merging = mergeKey && lastMerge && lastMerge.key === mergeKey && now - lastMerge.at < 1200;
+    set({
+      project: next,
+      past: merging ? past : [...past.slice(-80), project],
+      future: [],
+      lastMerge: mergeKey ? { key: mergeKey, at: now } : null,
+    });
+    scheduleSave(next);
+  };
+  return {
   project: null,
   slideIdx: 0,
   selectedId: null,
@@ -92,36 +145,34 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
 
   update: (fn, mergeKey) => {
-    const { project, past, lastMerge } = get();
+    const project = get().project;
     if (!project) return;
-    const next = clone(project);
-    fn(next);
-    next.updated = Date.now();
-    const now = Date.now();
-    const merging = mergeKey && lastMerge && lastMerge.key === mergeKey && now - lastMerge.at < 1200;
-    set({
-      project: next,
-      past: merging ? past : [...past.slice(-80), project],
-      future: [],
-      lastMerge: mergeKey ? { key: mergeKey, at: now } : null,
-    });
-    scheduleSave(next);
+    const edited = clone(project);
+    fn(edited);
+    commit(shareUnchanged(project, edited), mergeKey);
   },
 
-  updateBlock: (id, patch, mergeKey) =>
-    get().update((p) => {
-      for (const s of p.slides) {
-        const i = s.blocks.findIndex((b) => b.id === id);
-        if (i >= 0) {
-          const next = { ...s.blocks[i], ...patch } as Block;
-          // typing over a "You vs." number makes it your own text: kept, not refilled
-          if ('text' in patch && next.vs && isVersusData(next)) delete next.vs;
-          s.blocks[i] = next;
-        }
-      }
-    }, mergeKey ?? `block:${id}:${Object.keys(patch).join(',')}`),
+  updateBlock: (id, patch, mergeKey) => {
+    const project = get().project;
+    if (!project) return;
+    // the quick way (every drag step and keystroke): replace just that block and the slide holding it
+    let changed = false;
+    const slides = project.slides.map((s) => {
+      const i = s.blocks.findIndex((b) => b.id === id);
+      if (i < 0) return s;
+      const next = { ...s.blocks[i], ...patch } as Block;
+      // typing over a "You vs." number makes it your own text: kept, not refilled
+      if ('text' in patch && next.vs && isVersusData(next)) delete next.vs;
+      changed = true;
+      const blocks = s.blocks.slice();
+      blocks[i] = next;
+      return { ...s, blocks };
+    });
+    if (changed) commit({ ...project, slides }, mergeKey ?? `block:${id}:${Object.keys(patch).join(',')}`);
+  },
 
   select: (selectedId) => set({ selectedId }),
+
   setSlide: (i) => set({ slideIdx: i, selectedId: null }),
 
   addBlock: (type, over) => {
@@ -222,4 +273,5 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({ project: next, past: [...past, project], future: future.slice(1), lastMerge: null, slideIdx: Math.min(get().slideIdx, next.slides.length - 1) });
     scheduleSave(next);
   },
-}));
+};
+});

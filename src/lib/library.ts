@@ -1,4 +1,5 @@
 import type { EntityKind, RankedItem, StoredScrobble, TimeRange } from './types';
+import { formatDate } from './fmt';
 
 /**
  * Compact, column-oriented, in-memory view of the whole scrobble history.
@@ -654,8 +655,8 @@ export class RangeStats {
           b === 'year'
             ? String(d.getFullYear())
             : b === 'month'
-              ? d.toLocaleDateString(undefined, { month: 'short' })
-              : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+              ? formatDate(d, { month: 'short' })
+              : formatDate(d, { month: 'short', day: 'numeric' });
         buckets.push({ label, start: d, value: 0 });
       }
       for (const [dayNum, c] of this.dayCounts()) {

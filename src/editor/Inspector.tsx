@@ -69,7 +69,7 @@ export function Inspector() {
 /* =============================== block =============================== */
 
 function BlockInspector({ block, project }: { block: Block; project: Project }) {
-  const st = useEditor();
+  const st = useEditor.getState(); // only its actions (they never change): no extra re-render per edit
   const set = (patch: Partial<Block>, merge?: string) => st.updateBlock(block.id, patch, merge);
   const sNum = (k: keyof Block) => (v: number) => set({ [k]: v } as Partial<Block>, `${block.id}:${String(k)}`);
 
