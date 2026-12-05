@@ -5114,3 +5114,40 @@ button.rule-main {
     grid-column: 2 / -1;
   }
 }
+
+/* ------------------------------------------------------------------ a page that failed while drawing */
+.crash {
+  display: flex;
+  justify-content: center;
+  padding: 48px 16px;
+}
+.crash-box {
+  max-width: 420px;
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+  display: grid;
+  gap: 10px;
+}
+.crash-title {
+  margin: 0;
+  font-size: 20px;
+}
+.crash-box p {
+  margin: 0;
+}
+.crash-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.crash-detail code {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  opacity: 0.8;
+}

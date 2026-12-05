@@ -18,6 +18,7 @@ import { maybeSyncLastfmFriends, startFriendCleanup } from './lib/friends';
 import { usePrefs } from './lib/prefs';
 import { applyAppSettings, getAppSettings } from './lib/appSettings';
 import { applyUpdate, startUpdateChecks, useUpdate } from './lib/updates';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 
 // loaded when first opened: Create and the wrapped editor (graphics renderer, image exporter) and Settings
 const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
@@ -58,7 +59,9 @@ function UpdateToast() {
 export default function App() {
   return (
     <>
-      <Main />
+      <ErrorBoundary where="app" full>
+        <Main />
+      </ErrorBoundary>
       <UpdateToast />
     </>
   );
@@ -115,9 +118,11 @@ function Main() {
   if (!demo && lib && lib.n === 0) return <FirstSync />;
   if (route.name === 'edit')
     return (
-      <Suspense fallback={loading}>
-        <Editor id={route.id} />
-      </Suspense>
+      <ErrorBoundary where="editor" resetKey={route.id} full>
+        <Suspense fallback={loading}>
+          <Editor id={route.id} />
+        </Suspense>
+      </ErrorBoundary>
     );
 
   let page;
@@ -188,7 +193,10 @@ function Main() {
   }
   return (
     <Shell route={route} showRange={route.name !== 'records' && route.name !== 'settings'}>
-      {page}
+      {/* a page that fails shows an error in its place; the menu and other pages keep working */}
+      <ErrorBoundary where={route.name} resetKey={JSON.stringify(route)}>
+        {page}
+      </ErrorBoundary>
     </Shell>
   );
 }
