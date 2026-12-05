@@ -252,9 +252,12 @@ function pauseLookups(seconds: number) {
 
 /** A miss we couldn't be sure of: forget it after a while and let the pictures that need it ask again. */
 const RETRY_FAILED_AFTER = 3 * 60_000;
+const retrying = new Set<string>();
 function retryLater(key: string) {
   resolved.set(key, '');
+  retrying.add(key);
   setTimeout(() => {
+    retrying.delete(key);
     if (resolved.get(key) !== '') return;
     resolved.delete(key);
     emit(); // pictures still on screen look it up again
@@ -264,7 +267,7 @@ function retryLater(key: string) {
 /* simple concurrency-limited queue so we don't hammer the APIs */
 let active = 0;
 const queue: (() => void)[] = [];
-function schedule<T>(fn: () => Promise<T>): Promise<T> {
+function schedule<T>(fn: () => Promise<T>, first = false): Promise<T> {
   return new Promise((resolve, reject) => {
     const run = () => {
       active++;
@@ -281,7 +284,8 @@ function schedule<T>(fn: () => Promise<T>): Promise<T> {
     };
     if (active < 3 && Date.now() >= pausedUntil) run();
     else {
-      queue.push(run);
+      if (first) queue.unshift(run);
+      else queue.push(run);
       if (!active) setTimeout(drain, Math.max(0, pausedUntil - Date.now()));
     }
   });
@@ -292,7 +296,8 @@ function drain() {
   while (active < 3 && queue.length) queue.shift()!();
 }
 
-export function lookupImage(kind: EntityKind, name: string, artist: string): Promise<string> {
+/** `first`: ahead of everything waiting (someone asked for this one picture). */
+export function lookupImage(kind: EntityKind, name: string, artist: string, first = false): Promise<string> {
   const key = entityKey(kind, name, artist);
   if (resolved.has(key)) return Promise.resolve(resolved.get(key)!);
   // Settings → Images, "look up missing pictures online" off: Last.fm's own covers only (as with
@@ -327,7 +332,7 @@ export function lookupImage(kind: EntityKind, name: string, artist: string): Pro
     } finally {
       inflight.delete(key);
     }
-  });
+  }, first);
   inflight.set(key, p);
   return p;
 }
@@ -375,6 +380,46 @@ export function currentImage(kind: EntityKind, name: string, artist: string): Re
     // an artist whose search found nothing that works: their top album's art
     (kind === 'artist' && resolved.has(key) ? pick(hintFn(kind, name, artist)) : null)
   );
+}
+
+/** Where a picture link is from, by its address. */
+const sourceOf = (url: string) =>
+  url.startsWith('data:') ? 'uploaded' : /last\.?fm|lastfm/i.test(url) ? 'Last.fm' : /dzcdn|deezer/i.test(url) ? 'Deezer' : /mzstatic|apple/i.test(url) ? 'Apple' : url.replace(/^https?:\/\//, '').split('/')[0];
+const describe = (url: string) => `${sourceOf(url)}${url.startsWith('data:') ? '' : ` (${url.replace(/^https?:\/\//, '').slice(0, 90)})`}${isBroken(url) ? ' — didn’t load' : ''}`;
+
+/**
+ * Everything that decides one picture, in plain words: what's asked for, each place a picture can
+ * come from and what it holds right now, and what's shown. Shown in the picture editor, so a
+ * picture that's there on one device and missing on another can be explained.
+ */
+export function pictureReport(kind: EntityKind, name: string, artist: string): string[] {
+  const key = entityKey(kind, name, artist);
+  const o = overrides.get(key);
+  const album = kind === 'track' ? albumOf(name, artist) : undefined;
+  const ao = album ? overrides.get(entityKey('album', album.name, album.artist)) : undefined;
+  const hint = hintFn(kind, name, artist);
+  const r = resolved.get(key);
+  const shown = currentImage(kind, name, artist);
+  return [
+    `Looking for: ${kind === 'track' ? 'song' : kind} “${name}” by “${artist}”`,
+    ...(album ? [`On the album: “${album.name}” by “${album.artist}”`] : []),
+    `Your own picture: ${o ? describe(o.src) : 'none'}${ao ? ` · its album has yours: ${describe(ao.src)}` : ''}`,
+    `${kind === 'artist' ? 'Top album’s cover' : 'Cover that came with your scrobbles'}: ${hint ? describe(hint) : 'none'}`,
+    `Looked up: ${!resolved.has(key) ? (inflight.has(key) ? 'looking now…' : 'not yet') : r ? describe(r) : retrying.has(key) ? 'nothing yet (a source was busy; asking again in a few minutes)' : 'nothing found anywhere'}`,
+    `Looking up online: ${getPrefs().onlineArt ? 'on (Last.fm, Deezer, Apple)' : 'off (Last.fm covers only)'}`,
+    `Shown: ${shown ? describe(shown.src) : 'nothing (the letter)'}`,
+  ];
+}
+
+/** Forget what's known about this one picture (looked-up result, failed loads) and look it up again. */
+export async function lookAgain(kind: EntityKind, name: string, artist: string): Promise<string> {
+  const key = entityKey(kind, name, artist);
+  for (const u of [resolved.get(key), hintFn(kind, name, artist), overrides.get(key)?.src]) if (u) broken.delete(u);
+  resolved.delete(key);
+  retrying.delete(key);
+  await db.imgcache.delete(key).catch(() => {});
+  emit();
+  return lookupImage(kind, name, artist, true);
 }
 
 /** currentImage() as a plain string, so a picture only re-renders when its own image changes. */

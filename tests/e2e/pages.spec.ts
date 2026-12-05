@@ -39,6 +39,12 @@ test('an artist page, its picture editor and its settings open', async ({ app, e
   await expect(app.locator('.page')).toContainText(/plays|scrobbles/i);
   await app.locator('button.entity-img').first().click();
   await expect(app.locator('.modal, [role=dialog], .image-editor').first()).toBeVisible();
+  // where the picture comes from, spelled out
+  await app.getByText('Where this picture comes from').click();
+  await expect(app.locator('.pic-report')).toContainText(/Looking for: artist/);
+  await expect(app.locator('.pic-report')).toContainText(/Shown: /);
+  await app.getByRole('button', { name: 'Look again' }).click();
+  await expect(app.locator('.pic-report')).toContainText(/Found one|Nothing found/);
   await app.keyboard.press('Escape');
   await go(app, `${href}/settings`);
   await expect(app.locator('.page')).toContainText(/artist settings/i);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { entityKey } from '../lib/db';
-import { currentImage, fileToDataUrl, getOverride, removeOverride, reportBroken, setOverride, urlToDataUrl, useImagesVersion, useWorkingPicture } from '../lib/images';
+import { currentImage, fileToDataUrl, getOverride, lookAgain, pictureReport, removeOverride, reportBroken, setOverride, urlToDataUrl, useImagesVersion, useWorkingPicture } from '../lib/images';
+import { buildId } from '../lib/updates';
 import type { EntityKind } from '../lib/types';
 import { Field, Slider } from './controls';
 
@@ -219,6 +220,7 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
               <Slider value={y} min={0} max={100} onChange={setY} suffix="%" />
             </Field>
             <p className="muted small">Tip: drag the image to reposition it.</p>
+            <PictureReport entity={entity} />
             <div className="row gap end">
               {existing && (
                 <button
@@ -239,5 +241,48 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
         </div>
       </div>
     </div>
+  );
+}
+
+/** Where this picture comes from (or why there's none), with a way to look again and to copy it. */
+function PictureReport({ entity }: { entity: EntityRef }) {
+  useImagesVersion();
+  const [note, setNote] = useState('');
+  const lines = [...pictureReport(entity.kind, entity.name, entity.artist), `Encore build: ${buildId()}`];
+  return (
+    <details className="pic-report">
+      <summary className="muted small">Where this picture comes from</summary>
+      <ul className="small">
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+      <div className="row gap">
+        <button
+          className="btn small"
+          onClick={async () => {
+            setNote('Looking…');
+            const url = await lookAgain(entity.kind, entity.name, entity.artist);
+            setNote(url ? 'Found one.' : 'Nothing found.');
+          }}
+        >
+          Look again
+        </button>
+        <button
+          className="btn small"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(lines.join('\n'));
+              setNote('Copied: paste it to whoever is helping you.');
+            } catch {
+              setNote('Couldn’t copy: select the lines above instead.');
+            }
+          }}
+        >
+          Copy
+        </button>
+        {note && <span className="muted small">{note}</span>}
+      </div>
+    </details>
   );
 }
