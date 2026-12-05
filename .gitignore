@@ -25,3 +25,5 @@ dist-ssr
 worker/.account_id
 worker/.wrangler
 worker/.owner-data
+test-results/
+playwright-report/

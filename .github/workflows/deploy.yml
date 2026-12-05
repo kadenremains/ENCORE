@@ -26,6 +26,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      # nothing deploys unless the tests pass: stats math, names, rules, merges, imports, editor
+      - run: npm test
+      # and the built app in a browser (phone and desktop): every page, the editor, crash screen
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       # the server is deployed separately, but it must still type-check
       - run: npm ci && npx tsc --noEmit
         working-directory: worker

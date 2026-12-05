@@ -1,0 +1,74 @@
+import { test, expect, go } from './fixtures';
+
+const PAGES: [string, string, RegExp][] = [
+  ['#/', 'overview', /scrobbles|plays/i],
+  ['#/artists', 'artists', /artists/i],
+  ['#/albums', 'albums', /albums/i],
+  ['#/songs', 'songs', /songs/i],
+  ['#/history', 'history', /\d{1,2}:\d{2}/],
+  ['#/history/patterns', 'patterns', /listen/i],
+  ['#/records', 'records', /biggest day/i],
+  ['#/create', 'create', /wrapped|template/i],
+  ['#/friends', 'friends', /friend/i],
+  ['#/settings', 'settings', /settings/i],
+  ['#/settings/stats', 'settings: stats', /start page|stats/i],
+  ['#/settings/cleanup', 'settings: clean up', /clean up|scrobbled/i],
+  ['#/settings/rules', 'settings: rules', /rule/i],
+  ['#/settings/data', 'settings: data', /backup|data/i],
+];
+
+test('every page opens without errors', async ({ app, errors }) => {
+  for (const [hash, name, text] of PAGES) {
+    await go(app, hash);
+    await expect(app.locator('.page').first(), name).toContainText(text, { timeout: 15_000 });
+    await expect(app.getByRole('alert'), `${name} didn't crash`).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('an artist page, its picture editor and its settings open', async ({ app, errors }) => {
+  await go(app, '#/artists');
+  const href = (await app.locator('a[href^="#/artist/"]').first().getAttribute('href'))!;
+  await go(app, href);
+  await expect(app.locator('.page')).toContainText(/plays|scrobbles/i);
+  await app.locator('button.entity-img').first().click();
+  await expect(app.locator('.modal, [role=dialog], .image-editor').first()).toBeVisible();
+  await app.keyboard.press('Escape');
+  await go(app, `${href}/settings`);
+  await expect(app.locator('.page')).toContainText(/artist settings/i);
+  expect(errors).toEqual([]);
+});
+
+test('records shows eras for artists, albums and songs', async ({ app }) => {
+  await go(app, '#/records');
+  for (const kind of ['Artist', 'Album', 'Song']) {
+    await app.getByRole('group', { name: 'Show' }).getByRole('button', { name: kind }).click();
+    expect(await app.locator('.era').count(), kind).toBeGreaterThan(6);
+  }
+  await expect(app.locator('.milestones-list li').first()).toBeVisible();
+});
+
+test('changing the range changes the numbers', async ({ app }) => {
+  await go(app, '#/');
+  const before = await app.locator('.page').innerText();
+  const select = app.locator('select').first();
+  const values = await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+  await select.selectOption(values.includes('all') ? 'all' : values[values.length - 1]);
+  await expect.poll(() => app.locator('.page').innerText()).not.toBe(before);
+});
+
+test('history search finds plays', async ({ app }) => {
+  await go(app, '#/artists');
+  const artist = (await app.locator('a[href^="#/artist/"]').first().innerText()).split('\n').find((l) => /[a-z]/i.test(l))!.trim();
+  await go(app, '#/history');
+  await app.getByPlaceholder(/search/i).fill(artist.slice(0, 6));
+  await expect(app.locator('.page')).toContainText(artist);
+});
+
+test("a page whose code can't load shows a reload screen, and the rest still works", async ({ app }) => {
+  await app.context().route(/assets\/Friends-.*\.js/, (r) => r.abort());
+  await go(app, '#/friends');
+  await expect(app.getByText('Encore was updated')).toBeVisible();
+  await go(app, '#/records');
+  await expect(app.locator('.page')).toContainText(/biggest day/i);
+});
