@@ -97,3 +97,27 @@ test('new, duplicate and delete slides', async ({ app, errors }) => {
   await expect(app.locator('.stage .hitbox')).toHaveCount(n0);
   expect(errors).toEqual([]);
 });
+
+test('every kind of block opens its settings, and so does the wrapped itself', async ({ app, errors }) => {
+  test.skip(isPhone(app), 'same panels on a phone, one at a time; checked once on desktop');
+  await openEditor(app);
+  // with nothing selected: the wrapped's own settings (size, theme, background)
+  await app.locator('.stage').click({ position: { x: 4, y: 4 } });
+  await expect(app.locator('.right-panel .inspector')).toContainText(/background|theme/i);
+  const slides = await app.locator('.slide-thumb').count();
+  const seen = new Set<string>();
+  for (let s = 0; s < slides; s++) {
+    await app.locator('.slide-thumb').nth(s).click();
+    const n = await app.locator('.stage .hitbox').count();
+    for (let i = 0; i < n; i++) {
+      const bb = await app.locator('.stage .hitbox').nth(i).boundingBox();
+      if (!bb) continue;
+      await app.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
+      const title = (await app.locator('.right-panel .inspector').innerText()).split('\n')[0];
+      seen.add(title);
+      await expect(app.getByRole('alert')).toHaveCount(0);
+    }
+  }
+  expect(seen.size, `block kinds opened: ${[...seen].join(', ')}`).toBeGreaterThan(3);
+  expect(errors).toEqual([]);
+});
