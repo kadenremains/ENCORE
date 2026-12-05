@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { MemoSlideCanvas } from '../render/SlideCanvas';
 import { useApp } from '../store';
 import { useEditor } from './editorStore';
@@ -14,6 +15,11 @@ interface DragState {
   sy: number;
   orig: { x: number; y: number; w: number; h: number };
   moved: boolean;
+  rotation: number;
+  /** while moving: where the block is now (shown with a GPU transform, saved on release) */
+  live?: { x: number; y: number };
+  /** the block, its hit area and its selection box: what the transform moves */
+  els?: HTMLElement[];
 }
 
 export function Stage({ zoom }: { zoom: 'fit' | number }) {
@@ -57,7 +63,7 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
     select(b.id);
     if (b.locked) return;
     (e.target as Element).setPointerCapture(e.pointerId);
-    drag.current = { id: b.id, mode, sx: e.clientX, sy: e.clientY, orig: { x: b.x, y: b.y, w: b.w, h: b.h }, moved: false };
+    drag.current = { id: b.id, mode, sx: e.clientX, sy: e.clientY, orig: { x: b.x, y: b.y, w: b.w, h: b.h }, moved: false, rotation: b.rotation ?? 0 };
   };
 
   // Touchscreens send moves faster than the screen redraws (up to 120 a second): keep the latest
@@ -131,7 +137,18 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
           }
         }
       }
-      updateBlock(d.id, { x, y }, `drag:${d.id}`);
+      // Moving: the block and its outlines slide with a GPU transform (no redraw, no re-render) and the
+      // new position is saved once, on release. That's what keeps dragging smooth on a phone.
+      if (!d.els) {
+        const root = wrapRef.current;
+        d.els = [...(root?.querySelectorAll<HTMLElement>(`[data-block="${CSS.escape(d.id)}"], [data-hit="${CSS.escape(d.id)}"], .overlay > .selection`) ?? [])];
+        for (const el of d.els) el.style.willChange = 'transform';
+      }
+      d.live = { x, y };
+      const t = `translate(${x - o.x}px, ${y - o.y}px)${d.rotation ? ` rotate(${d.rotation}deg)` : ''}`;
+      for (const el of d.els) el.style.transform = t;
+      if (gx.join() !== guides.x.join() || gy.join() !== guides.y.join()) setGuides({ x: gx, y: gy });
+      return;
     } else {
       let { x, y, w, h } = o;
       const m = d.mode;
@@ -191,7 +208,17 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
     frameReq.current = 0;
     if (pending.current) applyMove(pending.current);
     pending.current = null;
+    const d = drag.current;
     drag.current = null;
+    if (d?.live && d.els) {
+      // save where it ended up; the transforms come off only once the block is drawn there (no jump back)
+      const { x, y } = d.live;
+      flushSync(() => updateBlock(d.id, { x, y }, `drag:${d.id}`));
+      for (const el of d.els) {
+        el.style.transform = d.rotation ? `rotate(${d.rotation}deg)` : '';
+        el.style.willChange = '';
+      }
+    }
     setGuides({ x: [], y: [] });
   };
 
@@ -209,6 +236,7 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
                   b.hidden ? null : (
                     <div
                       key={b.id}
+                      data-hit={b.id}
                       className={`hitbox ${b.id === selectedId ? 'sel' : ''} ${b.locked ? 'locked' : ''}`}
                       style={{ left: b.x, top: b.y, width: b.w, height: b.h, transform: b.rotation ? `rotate(${b.rotation}deg)` : undefined, outlineWidth: 2 / scale }}
                       onPointerDown={(e) => onPointerDown(e, b, 'move')}
