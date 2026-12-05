@@ -59,9 +59,9 @@ test('changing the range changes the numbers', async ({ app }) => {
 
 test('history search finds plays', async ({ app }) => {
   await go(app, '#/artists');
-  const artist = (await app.locator('a[href^="#/artist/"]').first().innerText()).split('\n').find((l) => /[a-z]/i.test(l))!.trim();
+  const artist = decodeURIComponent((await app.locator('a[href^="#/artist/"]').first().getAttribute('href'))!.slice('#/artist/'.length));
   await go(app, '#/history');
-  await app.getByPlaceholder(/search/i).fill(artist.slice(0, 6));
+  await app.getByPlaceholder(/search/i).fill(artist);
   await expect(app.locator('.page')).toContainText(artist);
 });
 

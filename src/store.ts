@@ -17,6 +17,7 @@ import { artistMergeFix } from './lib/artistMerge';
 import { songMoveFix } from './lib/artistInSong';
 import { applyRules, applyRulesAfterMerges, sanitizeRules, type Rule } from './lib/rules';
 import { importedRows } from './lib/imports';
+import { libDigest, readLibCache, saveLibCacheLater, whenIdle } from './lib/libCache';
 
 function loadJSON<T>(k: string, fallback: T): T {
   try {
@@ -253,7 +254,33 @@ async function loadLibraryFromDb(rowsInMemory?: StoredScrobble[]): Promise<Libra
   lib.orig = orig;
   installHints(lib);
   findMismatchesLater(fixed);
+  // kept for the next start (the demo while it's still only in memory isn't)
+  if (!inMemory) void getStoredUser().then((u) => u && saveLibCacheLater(lib, u.name));
   return lib;
+}
+
+/**
+ * Open on last session's library (see libCache), then rebuild it from the history once the app is
+ * on screen and swap it in if anything differs. Null when there's no usable saved copy.
+ */
+async function openFromCache(user: UserInfo | undefined): Promise<Library | null> {
+  if (!user) return null;
+  const cached = await readLibCache(user.name);
+  if (!cached) return null;
+  installHints(cached.lib);
+  saveLibCacheLater(cached.lib, user.name, cached.digest);
+  whenIdle(() => {
+    void loadLibraryFromDb()
+      .then((fresh) => {
+        const { lib } = useApp.getState();
+        // something else (a sync, a rule) already put a newer library in place: that one stands
+        if (lib !== cached.lib) return;
+        if (libDigest(fresh) === cached.digest) installHints(cached.lib);
+        else useApp.setState({ lib: fresh });
+      })
+      .catch((e) => console.error('rebuilding the library failed', e));
+  }, 1500);
+  return cached.lib;
 }
 
 /**
@@ -360,7 +387,8 @@ export const useApp = create<AppState>((set, get) => ({
       return set({ view: 'onboard' });
     }
     // these don't depend on each other: read them side by side
-    const [, user, lib] = await Promise.all([loadImageState(), getStoredUser(), loadLibraryFromDb()]);
+    const [, user] = await Promise.all([loadImageState(), getStoredUser()]);
+    const lib = (await openFromCache(user)) ?? (await loadLibraryFromDb());
     set({ user: user ?? null, lib, view: 'app' });
     if (!demo && username) get().runSync();
   },

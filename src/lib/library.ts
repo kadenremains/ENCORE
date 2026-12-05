@@ -61,6 +61,8 @@ export interface BuildOptions {
 export const albumKey = (artist: string, album: string) => `${artist.toLowerCase()}|${album.toLowerCase()}`;
 
 let versionCounter = 1;
+/** A new version number, for a library that didn't come from buildLibrary (the copy saved from last time). */
+export const freshVersion = () => versionCounter++;
 
 /** A play's album as the per-combination caches see it: the album artist matters when the play names one. */
 const comboAlbum = (r: StoredScrobble) => (r.aa ? `${r.al}\u0001${r.aa}` : r.al);
