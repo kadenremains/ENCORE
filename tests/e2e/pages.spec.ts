@@ -84,3 +84,9 @@ test("a page whose code can't load shows a reload screen, and the rest still wor
   await go(app, '#/records');
   await expect(app.locator('.page')).toContainText(/biggest day/i);
 });
+
+test('the build number an update adds is taken back out of the address', async ({ page }) => {
+  await page.goto('/?v=index-abc123.js#/records');
+  await expect.poll(() => page.url()).not.toContain('v=');
+  expect(page.url()).toContain('#/records');
+});

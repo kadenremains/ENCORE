@@ -24,7 +24,9 @@ import { installScrollToTopOnLinks } from './router';
 import { applyAppearance, getPrefs, usePrefs } from './lib/prefs';
 import { initLook } from './lib/look';
 import { installLastfmLinksInSafari } from './lib/cloud';
+import { cleanUpdateParam } from './lib/updates';
 
+cleanUpdateParam(); // the new version is here: no build number in the address
 installScrollToTopOnLinks();
 installLastfmLinksInSafari();
 

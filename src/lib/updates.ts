@@ -30,6 +30,18 @@ export function applyUpdate(build?: string) {
   location.replace(`${location.pathname}?v=${encodeURIComponent(build ?? String(Date.now()))}${location.hash}`);
 }
 
+/**
+ * Once the new version has loaded, take the "?v=…" back out of the address: it was only there to
+ * get past the cache, and it would otherwise stay in the address bar (and in links you copy).
+ */
+export function cleanUpdateParam() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('v')) return;
+  q.delete('v');
+  const rest = q.toString();
+  history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+}
+
 let checking = false;
 /** Ask the server for the current version; reloads into it when there's a newer one. */
 export async function checkForUpdate(): Promise<'latest' | 'updating' | 'offline' | 'dev'> {
