@@ -1636,6 +1636,8 @@ textarea.text-input {
   .editor.mtab-add .center-panel,
   .editor.mtab-edit .center-panel {
     visibility: hidden;
+    /* not drawn while another tab shows, but its layout is kept: switching back is instant */
+    content-visibility: hidden;
   }
   .mobile-tabs {
     grid-area: tabs;

@@ -1,11 +1,11 @@
-import { memo, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Activity, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../store';
 import { useEditor } from '../editor/editorStore';
 import { Stage } from '../editor/Stage';
 import { Inspector } from '../editor/Inspector';
 import { BLOCK_LIBRARY, type Block, type BlockType, type Project, type Slide } from '../editor/model';
 import type { Library } from '../lib/library';
-import { SlideCanvas } from '../render/SlideCanvas';
+import { MemoSlideCanvas, SlideCanvas } from '../render/SlideCanvas';
 import { deliverFiles, exportRatio, renderNodeToBlob, slugify } from '../lib/export';
 import { rangeLabel, resolveRange } from '../lib/range';
 import { navigate } from '../router';
@@ -90,22 +90,28 @@ export function Editor({ id }: { id: string }) {
         </div>
       </header>
 
-      {/* on a phone only one panel shows at a time: the hidden ones aren't drawn at all */}
+      {/* On a phone one panel shows at a time. The others stay built but hidden, and catch up on
+          edits only when there's time, so the tab you're using stays quick and switching tabs is
+          instant (nothing to rebuild) */}
       <aside className="left-panel">
-        {(!narrow || mobileTab === 'add') && (
-          <>
-            <AddBlocks onAdd={() => setMobileTab('edit')} />
-            <Slides />
-            <Layers />
-          </>
-        )}
+        <Activity mode={!narrow || mobileTab === 'add' ? 'visible' : 'hidden'}>
+          <AddBlocks onAdd={() => setMobileTab('edit')} />
+          <Slides />
+          <Layers />
+        </Activity>
       </aside>
 
+      {/* the canvas stays laid out while another tab shows (the stylesheet hides it with
+          content-visibility), so coming back to it is instant */}
       <main className="center-panel">
         <Stage zoom={zoom} />
       </main>
 
-      <aside className="right-panel">{(!narrow || mobileTab === 'edit') && <Inspector />}</aside>
+      <aside className="right-panel">
+        <Activity mode={!narrow || mobileTab === 'edit' ? 'visible' : 'hidden'}>
+          <Inspector />
+        </Activity>
+      </aside>
 
       <nav className="mobile-tabs">
         <button className={mobileTab === 'add' ? 'on' : ''} onClick={() => setMobileTab('add')}>
@@ -224,20 +230,17 @@ function Slides() {
   );
 }
 
-/** A slide's thumbnail: redrawn only when that slide (or what all slides share) changes. */
-const SlideThumb = memo(
-  function SlideThumb({ lib, project, slide, username, width, scale }: { lib: Library; project: Project; slide: Slide; username: string; width: number; scale: number }) {
-    return (
-      <div className="slide-thumb-canvas" style={{ width, height: project.format.h * scale }}>
-        <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', pointerEvents: 'none' }}>
-          <SlideCanvas lib={lib} project={project} slide={slide} username={username} />
-        </div>
+/** A slide's thumbnail (redrawn only when that slide, or what all slides share, changes). */
+function SlideThumb({ lib, project, slide, username, width, scale }: { lib: Library; project: Project; slide: Slide; username: string; width: number; scale: number }) {
+  return (
+    // off-screen thumbnails aren't laid out or drawn until they're scrolled to
+    <div className="slide-thumb-canvas" style={{ width, height: project.format.h * scale, contentVisibility: 'auto', containIntrinsicSize: `${width}px ${project.format.h * scale}px` }}>
+      <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', pointerEvents: 'none' }}>
+        <MemoSlideCanvas lib={lib} project={project} slide={slide} username={username} />
       </div>
-    );
-  },
-  // the rest of the project matters to a thumbnail only through these (the canvas checks theme and range itself)
-  (a, b) => a.slide === b.slide && a.lib === b.lib && a.username === b.username && a.width === b.width && a.scale === b.scale && a.project.theme === b.project.theme && a.project.range === b.project.range && a.project.hideArtists === b.project.hideArtists && a.project.avgTrackMinutes === b.project.avgTrackMinutes && a.project.format === b.project.format,
-);
+    </div>
+  );
+}
 
 function layerName(b: Block) {
   if (b.name) return b.name;

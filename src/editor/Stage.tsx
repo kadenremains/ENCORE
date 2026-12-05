@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { SlideCanvas } from '../render/SlideCanvas';
+import { MemoSlideCanvas } from '../render/SlideCanvas';
 import { useApp } from '../store';
 import { useEditor } from './editorStore';
-import type { Block } from './model';
+import type { Block, Slide } from './model';
 
 type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
@@ -202,9 +202,9 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
       <div className="stage-inner" style={{ width: W * scale + pad * 2, height: H * scale + pad * 2 }}>
         <div style={{ width: W * scale, height: H * scale, position: 'relative', margin: pad }} className="stage-canvas">
           <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0 }}>
-            <SlideCanvas lib={lib} project={project} slide={slide} username={username}>
-              {/* moves and lifts bubble up here from the block or handle being dragged (it holds the pointer) */}
-              <div className="overlay" onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+            <StageSlides slides={project.slides} current={slideIdx} render={(s) => <MemoSlideCanvas lib={lib} project={project} slide={s} username={username} />} />
+            {/* moves and lifts bubble up here from the block or handle being dragged (it holds the pointer) */}
+            <div className="overlay" style={{ width: W, height: H, right: 'auto', bottom: 'auto' }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
                 {slide.blocks.map((b) =>
                   b.hidden ? null : (
                     <div
@@ -238,12 +238,45 @@ export function Stage({ zoom }: { zoom: 'fit' | number }) {
                 {guides.y.map((y, i) => (
                   <div key={`gy${i}`} className="guide" style={{ top: y, left: 0, height: 1 / scale, width: W }} />
                 ))}
-              </div>
-            </SlideCanvas>
+            </div>
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Every slide, drawn once and kept: the one you're on shows, the others wait hidden with their
+ * layout kept (content-visibility), so switching slides just shows another one instead of building
+ * and laying it out again. Slides you haven't been to yet are built one at a time while the phone is
+ * idle, so opening the editor isn't slowed down by slides you can't see.
+ */
+function StageSlides({ slides, current, render }: { slides: Slide[]; current: number; render: (s: Slide) => React.ReactNode }) {
+  const [built, setBuilt] = useState<Set<string>>(() => new Set());
+  const currentId = slides[current]?.id;
+  useEffect(() => {
+    const next = slides.find((s) => s.id !== currentId && !built.has(s.id));
+    if (!next) return;
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
+    const add = () => setBuilt((b) => new Set(b).add(next.id));
+    if (w.requestIdleCallback) {
+      const h = w.requestIdleCallback(add, { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(h);
+    }
+    const t = setTimeout(add, 200);
+    return () => clearTimeout(t);
+  }, [slides, currentId, built]);
+  return (
+    <>
+      {slides.map((s, i) =>
+        i === current || built.has(s.id) ? (
+          <div key={s.id} style={{ position: 'absolute', left: 0, top: 0, contentVisibility: i === current ? 'visible' : 'hidden' }}>
+            {render(s)}
+          </div>
+        ) : null,
+      )}
+    </>
   );
 }
 

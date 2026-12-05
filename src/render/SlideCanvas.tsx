@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { forwardRef, memo, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { Library } from '../lib/library';
 import type { Project, Slide, Theme } from '../editor/model';
 import { BlockView, type RenderCtx } from './blocks';
@@ -51,6 +51,9 @@ export const SlideCanvas = forwardRef<HTMLDivElement, Props>(function SlideCanva
         width: project.format.w,
         height: project.format.h,
         overflow: 'hidden',
+        // a slide is a fixed-size box: what happens inside never makes the browser re-lay out the
+        // page around it, and nothing outside it makes it lay itself out again
+        contain: 'strict',
         background: backgroundCss(theme),
         color: theme.text,
         fontFamily: "'Inter Variable', system-ui, sans-serif",
@@ -67,6 +70,26 @@ export const SlideCanvas = forwardRef<HTMLDivElement, Props>(function SlideCanva
     </div>
   );
 });
+
+/**
+ * A slide that only redraws when it changes: its own blocks and settings, or what every slide shares
+ * (the theme, range, hidden artists, minutes per play, format). For the editor's thumbnails and the
+ * slides waiting hidden on the canvas, which would otherwise redraw on every edit anywhere.
+ */
+export const MemoSlideCanvas = memo(
+  SlideCanvas,
+  (a, b) =>
+    a.slide === b.slide &&
+    a.lib === b.lib &&
+    a.username === b.username &&
+    a.style === b.style &&
+    a.children === b.children &&
+    a.project.theme === b.project.theme &&
+    a.project.range === b.project.range &&
+    a.project.hideArtists === b.project.hideArtists &&
+    a.project.avgTrackMinutes === b.project.avgTrackMinutes &&
+    a.project.format === b.project.format,
+);
 
 /**
  * What every block on a slide draws from. The editor makes a new project object on every edit, so
