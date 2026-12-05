@@ -263,9 +263,12 @@ async function art(req: Request, url: URL) {
   const r = await fetch(`https://api.deezer.com/search/${type}?q=${encodeURIComponent(q)}&limit=5`, { headers: { 'User-Agent': 'EncoreStats/1.0' } });
   if (!r.ok) return json({ error: 'upstream' }, 502);
   type Hit = { name?: string; title?: string; picture_xl?: string; cover_xl?: string; artist?: { name?: string }; album?: { cover_xl?: string } };
-  const body = (await r.json().catch(() => ({}))) as { data?: Hit[] };
+  const body = (await r.json().catch(() => null)) as { data?: Hit[]; error?: { code?: number } } | null;
+  // Deezer says "over the limit" (code 4) and other errors with a normal 200 reply: pass them on as
+  // errors, not as "no results", or the app would remember these as having no picture
+  if (!body || body.error || !Array.isArray(body.data)) return json({ error: 'upstream' }, body?.error?.code === 4 ? 429 : 502);
   const pic = (u?: string) => (u && DEEZER_IMG.test(u) && !u.includes('/artist//') ? u : '');
-  const data = (body.data ?? []).slice(0, 5).map((h) => ({
+  const data = body.data.slice(0, 5).map((h) => ({
     name: String(h.name ?? h.title ?? ''),
     artist: String(h.artist?.name ?? ''),
     picture: pic(type === 'artist' ? h.picture_xl : type === 'album' ? h.cover_xl : h.album?.cover_xl),

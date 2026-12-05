@@ -63,10 +63,14 @@ if (typeof window !== 'undefined') {
   });
 }
 
+/** Misses saved before this time were sometimes wrong (see firstOf), so they're asked again. */
+const MISSES_TRUSTED_FROM = Date.UTC(2026, 11, 6);
+
 export async function loadImageState() {
   const [ov, cache] = await Promise.all([overridesDb.all(), db.imgcache.toArray()]);
   ov.forEach((o) => overrides.set(o.key, o));
-  const staleBefore = Date.now() - 1000 * 60 * 60 * 24 * 14; // retry misses after 2 weeks
+  // misses saved before this check existed may only have been a busy source: look them up again
+  const staleBefore = Math.max(Date.now() - 1000 * 60 * 60 * 24 * 14, MISSES_TRUSTED_FROM); // retry misses after 2 weeks
   cache.forEach((c) => {
     if (c.url || c.fetched > staleBefore) resolved.set(c.key, c.url);
   });
@@ -153,6 +157,7 @@ interface ArtHit {
 async function deezer(type: 'artist' | 'album' | 'track', q: string): Promise<ArtHit[]> {
   if (!API_URL) return [];
   const r = await fetchWithin(`${API_URL}/art?type=${type}&q=${encodeURIComponent(q)}`, {}, 15_000);
+  if (r.status === 429) throw new Busy(10);
   if (!r.ok) throw new Error(`artwork search ${r.status}`);
   return ((await r.json()) as { data?: ArtHit[] }).data ?? [];
 }
@@ -184,6 +189,8 @@ interface ItunesResult {
 async function itunes(kind: 'album' | 'track', name: string, artist: string): Promise<string> {
   const entity = kind === 'album' ? 'album' : 'song';
   const res = await fetchWithin(`https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${name}`)}&entity=${entity}&limit=8`, { credentials: 'omit', referrerPolicy: 'no-referrer' }, 15_000);
+  // Apple allows about 20 searches a minute
+  if (res.status === 403 || res.status === 429) throw new Busy(30);
   if (!res.ok) throw new Error(`iTunes ${res.status}`);
   const r: { results?: ItunesResult[] } = await res.json();
   const hit = r.results?.find((x) => similar(x.artistName, artist) && similar((kind === 'album' ? x.collectionName : x.trackName) ?? '', name));
@@ -192,8 +199,10 @@ async function itunes(kind: 'album' | 'track', name: string, artist: string): Pr
 }
 
 /**
- * Try each source in turn. `failed` means every source errored (offline, rate limited), so the
- * miss shouldn't be remembered; a real "not found" is cached so we don't keep asking.
+ * Try each source in turn. `failed` means a source errored (offline, busy, rate limited) and
+ * nothing else found it: we don't really know there's no picture, so the miss isn't remembered
+ * and it's asked again later. Only when every source answered "not found" is that saved.
+ * (Saving a miss when one source was just busy left pictures missing for two weeks.)
  */
 async function firstOf(...fns: (() => Promise<string>)[]): Promise<{ url: string; failed: boolean }> {
   let failures = 0;
@@ -201,11 +210,36 @@ async function firstOf(...fns: (() => Promise<string>)[]): Promise<{ url: string
     try {
       const u = await fn();
       if (u) return { url: u, failed: false };
-    } catch {
+    } catch (e) {
       failures++; // network error / rate limit: try next source
+      if (e instanceof Busy) pauseLookups(e.seconds);
     }
   }
-  return { url: '', failed: failures === fns.length };
+  return { url: '', failed: failures > 0 };
+}
+
+/** A source said "too many requests": everything waits a moment instead of failing one after another. */
+class Busy extends Error {
+  seconds: number;
+  constructor(seconds: number) {
+    super('busy');
+    this.seconds = seconds;
+  }
+}
+let pausedUntil = 0;
+function pauseLookups(seconds: number) {
+  pausedUntil = Math.max(pausedUntil, Date.now() + seconds * 1000);
+}
+
+/** A miss we couldn't be sure of: forget it after a while and let the pictures that need it ask again. */
+const RETRY_FAILED_AFTER = 3 * 60_000;
+function retryLater(key: string) {
+  resolved.set(key, '');
+  setTimeout(() => {
+    if (resolved.get(key) !== '') return;
+    resolved.delete(key);
+    emit(); // pictures still on screen look it up again
+  }, RETRY_FAILED_AFTER);
 }
 
 /* simple concurrency-limited queue so we don't hammer the APIs */
@@ -221,13 +255,22 @@ function schedule<T>(fn: () => Promise<T>): Promise<T> {
           // pace requests: Deezer allows ~50 per 5s, Apple far fewer
           setTimeout(() => {
             active--;
-            queue.shift()?.();
+            if (Date.now() < pausedUntil) setTimeout(drain, pausedUntil - Date.now());
+            else queue.shift()?.();
           }, 150);
         });
     };
-    if (active < 3) run();
-    else queue.push(run);
+    if (active < 3 && Date.now() >= pausedUntil) run();
+    else {
+      queue.push(run);
+      if (!active) setTimeout(drain, Math.max(0, pausedUntil - Date.now()));
+    }
   });
+}
+/** After a pause, start the queue again. */
+function drain() {
+  if (Date.now() < pausedUntil) return void setTimeout(drain, pausedUntil - Date.now());
+  while (active < 3 && queue.length) queue.shift()!();
 }
 
 export function lookupImage(kind: EntityKind, name: string, artist: string): Promise<string> {
@@ -251,9 +294,8 @@ export function lookupImage(kind: EntityKind, name: string, artist: string): Pro
         }
       }
       if (!res.url && res.failed) {
-        // transient failure: back off for this session, but don't persist the miss
-        resolved.set(key, '');
-        setTimeout(() => resolved.delete(key), 60_000);
+        // not sure there's no picture (a source was busy or offline): ask again later, save nothing
+        retryLater(key);
       } else {
         resolved.set(key, res.url);
         db.imgcache.put({ key, url: res.url, fetched: Date.now() }).catch(() => {});
