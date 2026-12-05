@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../../store';
 import { getStats, milestones, type MilestoneStep } from '../../lib/library';
+import type { EntityKind } from '../../lib/types';
 import { STEP_OPTIONS, loadMilestonePrefs, saveMilestonePrefs } from '../../lib/milestonePrefs';
 import { Panel, fmtDate, fmtDay } from '../../ui/charts';
 import { EntityImg, fmtNum } from '../../render/primitives';
@@ -33,7 +34,6 @@ export function Records() {
       streak: all.longestStreak(),
       aStreak: all.artistStreak(),
       obs: all.obsession(),
-      eras: all.topPerMonth('artist'),
     };
   }, [lib]);
   if (!lib.n) return null;
@@ -105,21 +105,66 @@ export function Records() {
 
       <div className="grid2">
         <Milestones />
-        <Panel title="Eras · your #1 artist every month">
-          <div className="eras tall">
-            {[...data.eras].reverse().map((m) =>
-              m.item ? (
-                <a key={m.month.getTime()} className="era" href={entityPath('artist', m.item.name, m.item.artist)}>
-                  <EntityImg kind="artist" name={m.item.name} artist={m.item.artist} shape="square" />
-                  <span className="era-month">{m.month.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })}</span>
-                  <span className="era-name">{m.item.name}</span>
-                </a>
-              ) : null,
-            )}
-          </div>
-        </Panel>
+        <Eras />
       </div>
     </div>
+  );
+}
+
+const ERA_KINDS: { kind: EntityKind; label: string; noun: string }[] = [
+  { kind: 'artist', label: 'Artist', noun: 'artist' },
+  { kind: 'album', label: 'Album', noun: 'album' },
+  { kind: 'track', label: 'Song', noun: 'song' },
+];
+const ERA_KEY = 'sw.erasKind';
+
+/** Your #1 artist, album or song of every month (which one is remembered on this device). */
+function Eras() {
+  const lib = useApp((s) => s.lib)!;
+  const [kind, setKindState] = useState<EntityKind>(() => {
+    try {
+      const v = localStorage.getItem(ERA_KEY);
+      return ERA_KINDS.some((k) => k.kind === v) ? (v as EntityKind) : 'artist';
+    } catch {
+      return 'artist';
+    }
+  });
+  const setKind = (k: EntityKind) => {
+    setKindState(k);
+    try {
+      localStorage.setItem(ERA_KEY, k);
+    } catch {
+      /* private browsing: this visit only */
+    }
+  };
+  const eras = useMemo(() => getStats(lib, { from: 0, to: Infinity }).topPerMonth(kind), [lib, kind]);
+  const noun = ERA_KINDS.find((k) => k.kind === kind)!.noun;
+  return (
+    <Panel
+      title={`Eras · your #1 ${noun} every month`}
+      right={
+        <div className="seg" role="group" aria-label="Show">
+          {ERA_KINDS.map((k) => (
+            <button key={k.kind} aria-pressed={kind === k.kind} onClick={() => setKind(k.kind)}>
+              {k.label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <div className="eras tall">
+        {[...eras].reverse().map((m) =>
+          m.item ? (
+            <a key={m.month.getTime()} className="era" href={entityPath(kind, m.item.name, m.item.artist)}>
+              <EntityImg kind={kind} name={m.item.name} artist={m.item.artist} shape="square" />
+              <span className="era-month">{m.month.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })}</span>
+              <span className="era-name">{m.item.name}</span>
+              {kind !== 'artist' && <span className="era-by">{m.item.artist}</span>}
+            </a>
+          ) : null,
+        )}
+      </div>
+    </Panel>
   );
 }
 

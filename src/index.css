@@ -2760,6 +2760,13 @@ a.hl:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.era-by {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .era:hover .era-name {
   text-decoration: underline;
 }
