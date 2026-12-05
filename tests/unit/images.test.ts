@@ -53,6 +53,18 @@ describe('picture lookups', () => {
     expect(await saved('Pink Tape')).toBeUndefined();
   });
 
+  it('still uses Last.fm covers with online lookups switched off (as Settings → Images says)', async () => {
+    const { lookupImage } = await fresh();
+    const { setPrefs } = await import('../../src/lib/prefs');
+    setPrefs({ onlineArt: false });
+    sources('found', 'none', 'found');
+    expect(await lookupImage('album', 'v1', 'NoSaint')).toContain('lastfm');
+    sources('found', 'none', 'none');
+    expect(await lookupImage('album', 'Whole Lotta Red', 'Playboi Carti')).toBe(''); // not from Deezer
+    expect(await lookupImage('artist', 'Playboi Carti', 'Playboi Carti')).toBe('');
+    setPrefs({ onlineArt: true });
+  });
+
   it('remembers "no picture" only when every source really said so', async () => {
     const { lookupImage, saved } = await fresh();
     sources('none', 'none');

@@ -295,20 +295,23 @@ function drain() {
 export function lookupImage(kind: EntityKind, name: string, artist: string): Promise<string> {
   const key = entityKey(kind, name, artist);
   if (resolved.has(key)) return Promise.resolve(resolved.get(key)!);
-  if (!getPrefs().onlineArt) return Promise.resolve(''); // Settings → Images: don't look pictures up online
+  // Settings → Images, "look up missing pictures online" off: Last.fm's own covers only (as with
+  // scrobbles), nothing from Deezer or Apple
+  const online = getPrefs().onlineArt;
+  if (!online && kind === 'artist') return Promise.resolve('');
   const existing = inflight.get(key);
   if (existing) return existing;
   const p = schedule(async () => {
     try {
       let res: { url: string; failed: boolean };
       if (kind === 'artist') res = await firstOf(() => deezerArtist(artist));
-      else if (kind === 'album') res = await firstOf(() => lastfmAlbum(name, artist), () => deezerAlbum(name, artist), () => itunes('album', name, artist));
+      else if (kind === 'album') res = online ? await firstOf(() => lastfmAlbum(name, artist), () => deezerAlbum(name, artist), () => itunes('album', name, artist)) : await firstOf(() => lastfmAlbum(name, artist));
       else {
-        res = await firstOf(() => deezerTrack(name, artist), () => itunes('track', name, artist));
+        res = online ? await firstOf(() => deezerTrack(name, artist), () => itunes('track', name, artist)) : { url: '', failed: false };
         // fall back to the art of the album the song was scrobbled from
         const album = albumOf(name, artist);
         if (!res.url && album) {
-          const a = await lookupAlbumDirect(album.name, album.artist);
+          const a = await lookupAlbumDirect(album.name, album.artist, online);
           if (a.url || !a.failed) res = a;
         }
       }
@@ -330,14 +333,14 @@ export function lookupImage(kind: EntityKind, name: string, artist: string): Pro
 }
 
 /** Album lookup usable from inside a queued job (doesn't re-enter the queue). */
-async function lookupAlbumDirect(album: string, artist: string): Promise<{ url: string; failed: boolean }> {
+async function lookupAlbumDirect(album: string, artist: string, online = true): Promise<{ url: string; failed: boolean }> {
   const k = entityKey('album', album, artist);
   const hint = hintFn('album', album, artist);
   if (hint && !isBroken(hint)) return { url: hint, failed: false };
   const custom = overrides.get(k);
   if (custom) return { url: custom.src, failed: false };
   if (resolved.has(k)) return { url: resolved.get(k)!, failed: false };
-  const res = await firstOf(() => lastfmAlbum(album, artist), () => deezerAlbum(album, artist), () => itunes('album', album, artist));
+  const res = online ? await firstOf(() => lastfmAlbum(album, artist), () => deezerAlbum(album, artist), () => itunes('album', album, artist)) : await firstOf(() => lastfmAlbum(album, artist));
   if (res.failed) return res;
   resolved.set(k, res.url);
   db.imgcache.put({ key: k, url: res.url, fetched: Date.now() }).catch(() => {});
@@ -408,6 +411,7 @@ export function useEntityImage(kind: EntityKind, name: string, artist: string): 
 /** Forget every picture looked up online, so they're fetched fresh (custom pictures are kept). */
 export async function clearLookupCache() {
   resolved.clear();
+  broken.clear(); // and try links that failed to load again
   await db.imgcache.clear();
   emit();
 }

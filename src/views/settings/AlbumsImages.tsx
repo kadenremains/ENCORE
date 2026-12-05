@@ -62,7 +62,7 @@ export function ImagesTab() {
   return (
     <>
       <Group title="Where pictures come from" desc="Covers come from Last.fm first. When Last.fm has none, Encore looks on Apple Music; artist photos come from Deezer. Anything you upload yourself always wins.">
-        <Row label="Look up missing pictures online" hint="Off: only Last.fm art and your own uploads are used, and nothing else is downloaded.">
+        <Row label="Look up missing pictures online" hint="Off: only Last.fm’s covers and your own uploads are used; nothing is looked up on Deezer or Apple.">
           <Toggle value={prefs.onlineArt} onChange={(v) => setPrefs({ onlineArt: v })} label="" />
         </Row>
         <Row label="Show pictures in lists" hint="Thumbnails next to every artist, album and song in charts.">
