@@ -2,11 +2,18 @@ import './browser-shims';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const COVER = 'https://e-cdns-images.dzcdn.net/images/cover/abc/1000x1000-000000-80-0-0.jpg';
+const LASTFM_COVER = 'https://lastfm-img.freetls.fastly.net/i/u/300x300/c5f3ee6d8626c676cccfcc5de43fb44b.jpg';
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
 
 /** Artwork sources answering as given: Deezer (through Encore's server) and Apple. */
-function sources(deezer: 'busy' | 'none' | 'found', apple: 'busy' | 'none') {
+function sources(deezer: 'busy' | 'none' | 'found', apple: 'busy' | 'none', lastfm: 'none' | 'found' | 'busy' = 'none') {
   vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('/lastfm?') || url.includes('audioscrobbler'))
+      return lastfm === 'found'
+        ? json({ album: { name: 'v1', image: [{ size: 'extralarge', '#text': LASTFM_COVER }] } })
+        : lastfm === 'busy'
+          ? json({ error: 29, message: 'Rate limit exceeded' }, 429)
+          : json({ error: 6, message: 'Album not found' });
     if (url.includes('/art?')) return deezer === 'busy' ? json({ error: 'slow down' }, 429) : json({ data: deezer === 'found' ? [{ name: 'Whole Lotta Red', artist: 'Playboi Carti', picture: COVER }] : [] });
     if (url.includes('itunes.apple.com')) return apple === 'busy' ? json({}, 403) : json({ results: [] });
     throw new Error('unexpected ' + url);
@@ -30,6 +37,20 @@ describe('picture lookups', () => {
     sources('found', 'none');
     expect(await lookupImage('album', 'Whole Lotta Red', 'Playboi Carti')).toBe(COVER);
     expect((await saved('Whole Lotta Red'))?.url).toBe(COVER);
+  });
+
+  it("uses Last.fm's own cover first (what scrobbles show, even when they were downloaded before it existed)", async () => {
+    const { lookupImage, saved } = await fresh();
+    sources('none', 'none', 'found');
+    expect(await lookupImage('album', 'v1', 'Playboi Carti')).toBe(LASTFM_COVER.replace('/300x300/', '/600x600/'));
+    expect((await saved('v1'))?.url).toContain('lastfm');
+  });
+
+  it("doesn't remember a miss when Last.fm was busy", async () => {
+    const { lookupImage, saved } = await fresh();
+    sources('none', 'none', 'busy');
+    expect(await lookupImage('album', 'Pink Tape', 'Playboi Carti')).toBe('');
+    expect(await saved('Pink Tape')).toBeUndefined();
   });
 
   it('remembers "no picture" only when every source really said so', async () => {

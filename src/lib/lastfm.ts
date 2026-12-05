@@ -74,6 +74,22 @@ export function bestImage(images?: LfImage[]): string | undefined {
   return /\.gif$/i.test(url) ? url : url.replace(/\/i\/u\/[^/]+\//, '/i/u/600x600/');
 }
 
+/**
+ * An album's cover on Last.fm ('' when it has none, or Last.fm doesn't know the album). Covers also
+ * come with scrobbles, but only as they were when that device downloaded them: art added on
+ * Last.fm later (common for leaks and unreleased albums) only reaches devices that ask like this.
+ */
+export async function fetchAlbumCover(album: string, artist: string, apiKey: string): Promise<string> {
+  try {
+    // one try, no waiting and retrying: a picture lookup isn't worth holding up the history download for
+    const r = await call<{ album?: { image?: LfImage[] } }>({ method: 'album.getInfo', album, artist, autocorrect: 1 }, apiKey, 6);
+    return bestImage(r.album?.image) ?? '';
+  } catch (e) {
+    if (e instanceof LastfmError && e.code === 6) return ''; // no such album on Last.fm: a real "not found"
+    throw e;
+  }
+}
+
 export async function fetchUserInfo(user: string, apiKey: string): Promise<UserInfo> {
   const r = await call<{ user: { name: string; realname: string; playcount: string; registered: { unixtime: string }; image: LfImage[]; url: string } }>(
     { method: 'user.getinfo', user },

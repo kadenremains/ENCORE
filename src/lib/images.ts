@@ -6,6 +6,7 @@ import { getPrefs } from './prefs';
 import { API_URL } from '../config';
 import { overridesDb } from './picStore';
 import { fetchWithin } from './net';
+import { LastfmError, fetchAlbumCover } from './lastfm';
 
 /* ---------------- in-memory state + subscriptions ---------------- */
 
@@ -63,8 +64,11 @@ if (typeof window !== 'undefined') {
   });
 }
 
-/** Misses saved before this time were sometimes wrong (see firstOf), so they're asked again. */
-const MISSES_TRUSTED_FROM = Date.UTC(2026, 11, 6);
+/**
+ * Misses saved before this time are asked again: some were only a busy source (see firstOf), and
+ * Last.fm's own covers weren't searched yet. (Move it forward whenever a new source is added.)
+ */
+const MISSES_TRUSTED_FROM = Date.UTC(2026, 11, 7);
 
 export async function loadImageState() {
   const [ov, cache] = await Promise.all([overridesDb.all(), db.imgcache.toArray()]);
@@ -178,6 +182,21 @@ async function deezerTrack(name: string, artist: string): Promise<string> {
   return hits.find((a) => similar(a.artist, artist) && similar(a.name, name))?.picture ?? '';
 }
 
+/** Your own Last.fm API key, if you set one ('' = through Encore's server). */
+function lastfmKey() {
+  try {
+    return localStorage.getItem('sw.apiKey') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** The cover Last.fm itself has for an album: what your scrobbles show, asked fresh. */
+const lastfmAlbum = (name: string, artist: string) =>
+  fetchAlbumCover(name, artist, lastfmKey()).catch((e: unknown) => {
+    throw e instanceof LastfmError && e.code === 29 ? new Busy(10) : e; // Last.fm: too many requests
+  });
+
 interface ItunesResult {
   artistName: string;
   collectionName?: string;
@@ -283,7 +302,7 @@ export function lookupImage(kind: EntityKind, name: string, artist: string): Pro
     try {
       let res: { url: string; failed: boolean };
       if (kind === 'artist') res = await firstOf(() => deezerArtist(artist));
-      else if (kind === 'album') res = await firstOf(() => deezerAlbum(name, artist), () => itunes('album', name, artist));
+      else if (kind === 'album') res = await firstOf(() => lastfmAlbum(name, artist), () => deezerAlbum(name, artist), () => itunes('album', name, artist));
       else {
         res = await firstOf(() => deezerTrack(name, artist), () => itunes('track', name, artist));
         // fall back to the art of the album the song was scrobbled from
@@ -318,7 +337,7 @@ async function lookupAlbumDirect(album: string, artist: string): Promise<{ url: 
   const custom = overrides.get(k);
   if (custom) return { url: custom.src, failed: false };
   if (resolved.has(k)) return { url: resolved.get(k)!, failed: false };
-  const res = await firstOf(() => deezerAlbum(album, artist), () => itunes('album', album, artist));
+  const res = await firstOf(() => lastfmAlbum(album, artist), () => deezerAlbum(album, artist), () => itunes('album', album, artist));
   if (res.failed) return res;
   resolved.set(k, res.url);
   db.imgcache.put({ key: k, url: res.url, fetched: Date.now() }).catch(() => {});
