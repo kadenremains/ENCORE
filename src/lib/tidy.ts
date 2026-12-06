@@ -51,12 +51,15 @@ export function decodeNames(rows: StoredScrobble[], found?: Garbled[]): StoredSc
 }
 
 /**
- * Names that differ only in capitals ("London" / "LONDON") are one artist, album or song: Last.fm
+ * Names that differ only in capitals or spacing ("London" / "LONDON", "KING   PHØNK") are one artist, album or song: Last.fm
  * treats them as the same, and won't let you edit just the capitals. Every play gets the spelling
  * played most recently, so stats, Clean up and History all show that one. Plays
  * that change are marked as merged, so History can still show what Last.fm has. Expects rows
  * sorted by time.
  */
+/** A name as unifyCasing compares it: capitals, and extra or odd spaces ("KING   PHØNK"), don't count. */
+const fold = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
 export function unifyCasing(rows: StoredScrobble[]): StoredScrobble[] {
   // Every album and song name, per artist spelling. One lookup per play, mostly skipped: plays in
   // a row are usually by the same artist.
@@ -80,7 +83,7 @@ export function unifyCasing(rows: StoredScrobble[]): StoredScrobble[] {
     const byLower = new Map<string, string>();
     const out = new Set<string>();
     for (const n of all) {
-      const k = n.toLowerCase();
+      const k = fold(n);
       const other = byLower.get(k);
       if (other === undefined) byLower.set(k, n);
       else out.add(n).add(other);
@@ -89,7 +92,7 @@ export function unifyCasing(rows: StoredScrobble[]): StoredScrobble[] {
   };
   const artistSpellings = new Map<string, string[]>();
   for (const ar of byArtist.keys()) {
-    const k = ar.toLowerCase();
+    const k = fold(ar);
     const list = artistSpellings.get(k);
     if (list) list.push(ar);
     else artistSpellings.set(k, [ar]);
@@ -106,7 +109,7 @@ export function unifyCasing(rows: StoredScrobble[]): StoredScrobble[] {
   if (!clashes.size) return rows;
 
   // The spelling played most recently, for each clashing artist, album and song.
-  const keyOf = (r: StoredScrobble, field: 'ar' | 'al' | 'tr') => (field === 'ar' ? r.ar.toLowerCase() : `${r.ar.toLowerCase()}\u0000${r[field].toLowerCase()}`);
+  const keyOf = (r: StoredScrobble, field: 'ar' | 'al' | 'tr') => (field === 'ar' ? fold(r.ar) : `${fold(r.ar)}\u0000${fold(r[field])}`);
   const isClash = (c: Clash, r: StoredScrobble, field: 'ar' | 'al' | 'tr') => (field === 'ar' ? c.artist : c[field].has(r[field]));
   // (rows are in time order, so the last spelling seen for a name is the newest)
   const pick = new Map<string, string>();

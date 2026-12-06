@@ -214,7 +214,7 @@ function Pattern({ rule }: { rule: Pick<Rule, 'find' | 'replace'> }) {
 
 function RuleRow({ rule, index, busy, first, last, onToggle, onMove, onEdit }: { rule: Rule; index: NameIndex | null; busy: boolean; first: boolean; last: boolean; onToggle: (on: boolean) => void; onMove: (by: -1 | 1) => void; onEdit: () => void }) {
   const pv = useMemo(() => (index ? previewRule(index, rule, 0) : null), [index, rule]);
-  const broken = patternProblem(rule.find, rule.plain);
+  const broken = patternProblem(rule.find, rule.plain, rule.matchCase);
   return (
     <li className={`rule-row ${rule.on ? '' : 'off'}`}>
       <input type="checkbox" checked={rule.on} disabled={busy} aria-label="On" onChange={(e) => onToggle(e.target.checked)} />
@@ -268,7 +268,7 @@ function RuleEditor({ rule, copyOf, index, onClose, onSave, onDuplicate, onDelet
 
   const scope = artist.trim().toLowerCase();
   const plain = !regex;
-  const problem = find ? patternProblem(find, plain) : '';
+  const problem = find ? patternProblem(find, plain, matchCase) : '';
   const shape: RuleShape | null = find && !problem && fields.length ? { fields, find, replace, artist: scope || undefined, matchCase, replaceAll, plain, stop } : null;
   const check = useRuleCheck(index, shape, test);
   const current = shape ? JSON.stringify([shape, test]) : '';

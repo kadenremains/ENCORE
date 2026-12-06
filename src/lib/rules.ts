@@ -69,13 +69,23 @@ export const presetRules = (p: Preset, on = true): Rule[] => p.rules.map((r, i) 
 
 const MAX_FIND = 300;
 
+/**
+ * The pattern as this browser can run it. A rule ignores capitals unless "match case" is on, so a
+ * "(?i:…)" group (ignore capitals in here) changes nothing then, but older browsers (Safari before
+ * 18.4, Chrome before 125) don't know that syntax and would reject the whole rule. It becomes a
+ * plain group, which behaves the same.
+ */
+export function runnable(find: string, matchCase = false): string {
+  return matchCase ? find : find.replace(/(^|[^\\])\(\?i:/g, '$1(?:');
+}
+
 /** Why a pattern can't be used ('' when it can). Plain text always can. */
-export function patternProblem(find: string, plain = false): string {
+export function patternProblem(find: string, plain = false, matchCase = false): string {
   if (!find) return 'Type what to find.';
   if (find.length > MAX_FIND) return `Keep it under ${MAX_FIND} characters.`;
   if (plain) return '';
   try {
-    new RegExp(find, 'giu');
+    new RegExp(runnable(find, matchCase), 'giu');
   } catch (e) {
     return `That pattern doesn't work: ${(e as Error).message.replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/, '')}`;
   }
@@ -98,10 +108,10 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function compile(rules: Rule[] | undefined): Compiled[] {
   const out: Compiled[] = [];
   for (const r of rules ?? []) {
-    if (!r.on || !r.fields.length || patternProblem(r.find, r.plain)) continue;
+    if (!r.on || !r.fields.length || patternProblem(r.find, r.plain, r.matchCase)) continue;
     out.push({
       fields: r.fields,
-      re: new RegExp(r.plain ? escapeRe(r.find) : r.find, flags(r)),
+      re: new RegExp(r.plain ? escapeRe(r.find) : runnable(r.find, r.matchCase), flags(r)),
       replace: r.replace,
       plain: !!r.plain,
       artist: r.artist || undefined,

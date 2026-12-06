@@ -142,3 +142,19 @@ describe('imported plays', () => {
     expect(() => parseImport(JSON.stringify({ ...file, plays: [100, 3, 1, 2, -1] }))).toThrow(); // no artist
   });
 });
+
+describe('patterns written for newer browsers', () => {
+  const extra = rule({ fields: ['album'], find: '\\s*[\\(\\[](?i:Remaster|Deluxe(?: (?:Edition|Version))?|Bonus Tracks?(?: (?:Edition|Version))?|FLXTRA|Bloodluxe)[\\)\\]]', replace: '' });
+  it('a "(?i:…)" group still works in a rule that ignores capitals', () => {
+    expect(patternProblem(extra.find)).toBe('');
+    const out = applyRules([play(1, 'Kendrick Lamar', 'x', 'good kid, m.A.A.d city (Deluxe Version)'), play(2, 'Drake', 'y', 'Take Care (deluxe version)')], [extra]);
+    expect(out.map((r) => r.al)).toEqual(['good kid, m.A.A.d city', 'Take Care']);
+  });
+});
+
+describe('names that differ only in spacing', () => {
+  it('are one album, under the newest spelling', () => {
+    const out = tidyNames([play(1, 'Tezzus', 'DAMN', 'KING   PHØNK'), play(2, 'Tezzus', 'x', 'KING PHØNK')]);
+    expect(out.map((r) => r.al)).toEqual(['KING PHØNK', 'KING PHØNK']);
+  });
+});
