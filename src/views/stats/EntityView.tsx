@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { useRemembered } from '../../lib/pageMemory';
 import { useRangeStats, useScope } from './useRangeStats';
 import { KIND_LABEL, fmtPct, pct } from './helpers';
 import { AreaSpark, BarChart, CalendarHeatmap, Delta, Kpi, Ledger, Move, Panel, WEEKDAYS, fmtDate, fmtDay, fmtHour, type LedgerItem } from '../../ui/charts';
@@ -209,8 +210,8 @@ const PREVIEW = 15;
 function SubList({ title, itemKind, ownerKind, ownerIdx }: { title: string; itemKind: 'track' | 'album'; ownerKind: EntityKind; ownerIdx: number }) {
   const { lib, stats, range } = useRangeStats();
   const er = entityRangeStats(lib, ownerKind, ownerIdx, range);
-  const [expanded, setExpanded] = useState(false);
-  const [q, setQ] = useState('');
+  const [expanded, setExpanded] = useRemembered(`sub:${itemKind}:expanded`, false);
+  const [q, setQ] = useRemembered(`sub:${itemKind}:q`, '');
   const rows = itemKind === 'track' ? er.tracks : er.albums;
   const ranked = rows.map((r, i) => ({ r, rank: i + 1 }));
   const needle = q.trim().toLowerCase();

@@ -25,9 +25,11 @@ import { applyAppearance, getPrefs, usePrefs } from './lib/prefs';
 import { initLook } from './lib/look';
 import { installLastfmLinksInSafari } from './lib/cloud';
 import { cleanUpdateParam } from './lib/updates';
+import { installPageMemory } from './lib/pageMemory';
 
 cleanUpdateParam(); // the new version is here: no build number in the address
 installScrollToTopOnLinks();
+installPageMemory(); // back / forward: pages come back as you left them
 installLastfmLinksInSafari();
 
 // Settings → Stats → start page (only when opening the app at its front page)

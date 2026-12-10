@@ -1,4 +1,5 @@
 import { formatDate } from '../lib/fmt';
+import { useRemembered } from '../lib/pageMemory';
 import { useEffect, useState } from 'react';
 import { useApp } from '../store';
 import { navigate, routePath, entityPath } from '../router';
@@ -258,7 +259,7 @@ function NeedsFull({ text, name, running, onGet }: { text: string; name: string;
 }
 
 function SharedList({ items, kind, them, meTotal, themTotal, compact }: { items: Comparison['sharedArtists']; kind: 'artist' | 'album' | 'track'; them: string; meTotal: number; themTotal: number; compact?: boolean }) {
-  const [limit, setLimit] = useState(compact ? 12 : 15);
+  const [limit, setLimit] = useRemembered(`shared:${kind}:${compact ? 'c' : ''}:limit`, compact ? 12 : 15);
   const listImages = usePrefs((p) => p.listImages);
   // shares of each person's listening, on one scale: someone who scrobbles 6x as much doesn't swamp the bars
   const share = (n: number, total: number) => n / Math.max(1, total);

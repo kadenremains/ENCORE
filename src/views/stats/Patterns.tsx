@@ -1,5 +1,6 @@
 import { formatDate } from '../../lib/fmt';
-import { useMemo, useState } from 'react';
+import { useRemembered } from '../../lib/pageMemory';
+import { useMemo } from 'react';
 import { useRangeStats } from './useRangeStats';
 import { BarChart, CalendarHeatmap, Delta, Kpi, Panel, Punchcard, fmtDay } from '../../ui/charts';
 import { fmtNum } from '../../render/primitives';
@@ -14,7 +15,7 @@ const breakNote = (days?: number) => (days ? ` · after a ${days >= 60 ? `${Math
 export function Patterns() {
   const { stats, prev, label, lib } = useRangeStats();
   const span = stats.spanDays;
-  const [bucket, setBucket] = useState<Bucket>(span <= 45 ? 'day' : span <= 200 ? 'week' : span <= 1500 ? 'month' : 'year');
+  const [bucket, setBucket] = useRemembered<Bucket>('patterns:bucket', span <= 45 ? 'day' : span <= 200 ? 'week' : span <= 1500 ? 'month' : 'year');
 
   const topDays = useMemo(() => {
     const days = stats.topDays(15);

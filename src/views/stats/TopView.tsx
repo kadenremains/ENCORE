@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useRemembered } from '../../lib/pageMemory';
 import { useRangeStats } from './useRangeStats';
 import { KIND_LABEL, ledgerItems, fmtPct, pct } from './helpers';
 import { Delta, Kpi, Ledger } from '../../ui/charts';
@@ -15,9 +16,10 @@ type Sort = 'plays' | 'climbing' | 'falling' | 'new' | 'recent';
 
 export function TopView({ kind }: { kind: EntityKind }) {
   const { stats, prev, label, cmpLabel, lib } = useRangeStats();
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState<Sort>('plays');
-  const [limit, setLimit] = useState(() => getPrefs().listLength);
+  // remembered for this visit: back to the page brings them back
+  const [q, setQ] = useRemembered('top:q', '');
+  const [sort, setSort] = useRemembered<Sort>('top:sort', 'plays');
+  const [limit, setLimit] = useRemembered('top:limit', () => getPrefs().listLength);
   const L = KIND_LABEL[kind];
 
   const { rows, rankOf } = useMemo(() => {

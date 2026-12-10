@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useRemembered } from '../lib/pageMemory';
 import { useApp } from '../store';
 import { navigate, parseRoute, routePath } from '../router';
 import { LibScope, useRangeStats, withoutBreaks } from './stats/useRangeStats';
@@ -321,7 +322,7 @@ function itemsFromTop(list: TopEntry[], kind: EntityKind, n: number, link: LinkF
 }
 
 function TopPanels({ items }: { items: (n: number) => Record<EntityKind, LedgerItem[]> }) {
-  const [n, setN] = useState(10);
+  const [n, setN] = useRemembered('friend:top:n', 10);
   const lists = items(n);
   const titles: Record<EntityKind, string> = { artist: 'Top artists', album: 'Top albums', track: 'Top songs' };
   return (

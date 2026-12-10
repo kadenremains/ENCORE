@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { useRemembered } from '../../lib/pageMemory';
 import { useRangeStats } from './useRangeStats';
 import { Patterns } from './Patterns';
 import { EntityImg, fmtNum } from '../../render/primitives';
@@ -36,8 +37,8 @@ export function History({ view }: { view: 'scrobbles' | 'patterns' }) {
 
 function AllScrobbles() {
   const { stats, label } = useRangeStats();
-  const [q, setQ] = useState('');
-  const [jump, setJump] = useState('');
+  const [q, setQ] = useRemembered('history:q', '');
+  const [jump, setJump] = useRemembered('history:jump', '');
   return (
     <>
       <div className="tools history-tools">
@@ -136,7 +137,8 @@ function ScrobbleList({
   const hour12 = usePrefs((p) => p.hour12);
   const listImages = usePrefs((p) => p.listImages);
   const perPlay = usePrefs((p) => p.minutesPerScrobble);
-  const [limit, setLimit] = useState(pageSize);
+  // (the list starts over for a new search, jump or range: those give it a new key)
+  const [limit, setLimit] = useRemembered(`plays:limit:${lo}|${hi}|${q ?? ''}|${jump ?? ''}|${kind ?? ''}|${idx ?? ''}`, pageSize);
 
   // the plays to list, newest first, plus how many fall on each day (for the day headings)
   const { plays, perDay, start } = useMemo(() => {

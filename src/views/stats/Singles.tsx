@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRemembered } from '../../lib/pageMemory';
 import { useApp } from '../../store';
 import { Toggle } from '../../ui/controls';
 import { EntityImg, fmtNum } from '../../render/primitives';
@@ -24,9 +24,9 @@ export function SinglesSettings() {
   const lib = useApp((s) => s.lib);
   const prefs = useApp((s) => s.albumPrefs);
   const setPrefs = useApp((s) => s.setAlbumPrefs);
-  const [view, setView] = useState<'hidden' | 'kept'>('hidden');
-  const [q, setQ] = useState('');
-  const [limit, setLimit] = useState(100);
+  const [view, setView] = useRemembered<'hidden' | 'kept'>('singles:view', 'hidden');
+  const [q, setQ] = useRemembered('singles:q', '');
+  const [limit, setLimit] = useRemembered('singles:limit', 100);
   if (!lib) return null;
   const hidden = lib.singles.filter((x) => x.hidden);
   // kept = singles you chose to count as albums (or all of them while the switch is off)
