@@ -494,6 +494,15 @@ export function matchesSearch(m: Mismatch, needle: string) {
 }
 
 /** A page in your Last.fm library, where Last.fm Pro lets you edit those scrobbles. */
+/** Last.fm's own path style: spaces as "+", a slash double-encoded. */
+const lfmSeg = (s: string) => encodeURIComponent(s.replace(/\//g, '%2F')).replace(/%20/g, '+');
+
+/** An artist's, album's (by its album artist) or song's own page on Last.fm. */
+export function lastfmPageUrl(kind: 'artist' | 'album' | 'track', name: string, artist: string) {
+  const base = `https://www.last.fm/music/${lfmSeg(artist)}`;
+  return kind === 'artist' ? base : kind === 'album' ? `${base}/${lfmSeg(name)}` : `${base}/_/${lfmSeg(name)}`;
+}
+
 export function lastfmLibraryUrl(user: string, artist: string, album?: string, track?: string) {
   // Last.fm's own path style: spaces as "+", a slash double-encoded
   const seg = (s: string) => encodeURIComponent(s.replace(/\//g, '%2F')).replace(/%20/g, '+');

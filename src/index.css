@@ -2838,6 +2838,23 @@ a.hl:hover {
 .entity-by a {
   color: var(--text);
 }
+/* its Last.fm page, and the scrobbles of it in your Last.fm library */
+.entity-links {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.entity-links a {
+  color: var(--soft);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line-2);
+}
+.entity-links a:hover {
+  color: var(--text);
+}
 .entity-big {
   display: flex;
   align-items: baseline;

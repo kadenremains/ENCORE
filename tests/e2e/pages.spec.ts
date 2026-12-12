@@ -90,3 +90,20 @@ test('the build number an update adds is taken back out of the address', async (
   await expect.poll(() => page.url()).not.toContain('v=');
   expect(page.url()).toContain('#/records');
 });
+
+test('artist, album and song pages link to Last.fm', async ({ app }) => {
+  for (const [list, prefix, want] of [
+    ['#/artists', '#/artist/', /^https:\/\/www\.last\.fm\/music\/[^/]+$/],
+    ['#/albums', '#/album/', /^https:\/\/www\.last\.fm\/music\/[^/]+\/[^/_][^/]*$/],
+    ['#/songs', '#/song/', /^https:\/\/www\.last\.fm\/music\/[^/]+\/_\/[^/]+$/],
+  ] as const) {
+    await go(app, list);
+    const href = (await app.locator(`.page a[href^="${prefix}"]`).first().getAttribute('href'))!;
+    await go(app, href);
+    const link = app.locator('.entity-links a', { hasText: 'Last.fm' });
+    await expect(link).toHaveAttribute('href', want);
+    await expect(link).toHaveAttribute('target', '_blank');
+  }
+  // the demo isn't anyone's Last.fm library
+  await expect(app.locator('.entity-links a', { hasText: 'scrobbles' })).toHaveCount(0);
+});

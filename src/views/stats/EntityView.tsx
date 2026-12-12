@@ -14,13 +14,32 @@ import { VsFriends } from '../FriendBits';
 import { useApp } from '../../store';
 import { albumKey } from '../../lib/library';
 import { finalArtist, mergedAway } from '../../lib/artistMerge';
+import { lastfmLibraryUrl, lastfmPageUrl } from '../../lib/mismatches';
 
 // the picture editor loads the first time it's opened
 const ImageEditor = lazy(() => import('../../ui/ImageEditor').then((m) => ({ default: m.ImageEditor })));
 
+/** Its page on Last.fm, and the scrobbles of it in that person's Last.fm library (where they're edited). */
+function LastfmLinks({ kind, name, artist, who, mine }: { kind: EntityKind; name: string; artist: string; who: string; mine: boolean }) {
+  return (
+    <div className="entity-links">
+      <a href={lastfmPageUrl(kind, name, artist)} target="_blank" rel="noreferrer">
+        Last.fm ↗
+      </a>
+      {who && (
+        <a href={kind === 'artist' ? lastfmLibraryUrl(who, artist) : kind === 'album' ? lastfmLibraryUrl(who, artist, name) : lastfmLibraryUrl(who, artist, undefined, name)} target="_blank" rel="noreferrer">
+          {mine ? 'Your scrobbles' : `${who}’s scrobbles`} ↗
+        </a>
+      )}
+    </div>
+  );
+}
+
 export function EntityView({ kind, title, artist }: { kind: EntityKind; title: string; artist: string }) {
   const { lib, stats, prev, label, cmpLabel, range } = useRangeStats();
   const scope = useScope();
+  const username = useApp((s) => s.username);
+  const demo = useApp((s) => s.demo);
   const [editImg, setEditImg] = useState(false);
   const idx = findEntity(lib, kind, title, artist);
   if (idx < 0 && kind === 'album' && !scope) return <HiddenSingleAlbum title={title} artist={artist} />;
@@ -118,6 +137,7 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
               plays in {label} <Delta cur={er.plays} prev={prevPlays} />
             </span>
           </div>
+          <LastfmLinks kind={kind} name={name} artist={artistName} who={scope ? scope.who : demo ? '' : username} mine={!scope} />
         </div>
       </section>
 
