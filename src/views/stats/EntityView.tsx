@@ -14,7 +14,7 @@ import { VsFriends } from '../FriendBits';
 import { useApp } from '../../store';
 import { albumKey } from '../../lib/library';
 import { finalArtist, mergedAway } from '../../lib/artistMerge';
-import { lastfmPageUrl } from '../../lib/mismatches';
+import { lastfmLibraryUrl, lastfmPageUrl } from '../../lib/mismatches';
 
 // the picture editor loads the first time it's opened
 const ImageEditor = lazy(() => import('../../ui/ImageEditor').then((m) => ({ default: m.ImageEditor })));
@@ -22,6 +22,8 @@ const ImageEditor = lazy(() => import('../../ui/ImageEditor').then((m) => ({ def
 export function EntityView({ kind, title, artist }: { kind: EntityKind; title: string; artist: string }) {
   const { lib, stats, prev, label, cmpLabel, range } = useRangeStats();
   const scope = useScope();
+  const username = useApp((s) => s.username);
+  const demo = useApp((s) => s.demo);
   const [editImg, setEditImg] = useState(false);
   const idx = findEntity(lib, kind, title, artist);
   if (idx < 0 && kind === 'album' && !scope) return <HiddenSingleAlbum title={title} artist={artist} />;
@@ -68,6 +70,16 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
     }
   }
 
+  // in the Last.fm library of whoever's history this is (where its scrobbles are, and get edited);
+  // the demo isn't anyone's, so it gets the public page
+  const libraryOf = scope ? scope.who : demo ? '' : username;
+  const lastfmLink = !libraryOf
+    ? lastfmPageUrl(kind, name, artistName)
+    : kind === 'artist'
+      ? lastfmLibraryUrl(libraryOf, artistName)
+      : kind === 'album'
+        ? lastfmLibraryUrl(libraryOf, artistName, name)
+        : lastfmLibraryUrl(libraryOf, artistName, undefined, name);
   const heatEnd = stats.lastDay;
   const heatStart = Math.max(stats.firstDay, heatEnd - 370);
 
@@ -78,7 +90,7 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
           ← {KIND_LABEL[kind].many}
         </a>
         <div className="page-top-right">
-          <a className="back" href={lastfmPageUrl(kind, name, artistName)} target="_blank" rel="noreferrer">
+          <a className="back" href={lastfmLink} target="_blank" rel="noreferrer">
             Last.fm ↗
           </a>
           {kind === 'artist' && !scope && (
