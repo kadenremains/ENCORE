@@ -112,7 +112,10 @@ export function installPageMemory() {
     page().__scroll = Math.round(window.scrollY);
     save(true);
   });
+  // putting the scroll back stops the moment you scroll yourself, or go somewhere else
+  for (const ev of ['wheel', 'touchstart', 'keydown', 'mousedown']) window.addEventListener(ev, () => restoring++, { passive: true });
   window.addEventListener('hashchange', () => {
+    restoring++;
     // An entry we've seen before already has its id: that's back / forward, so the scroll comes back.
     // A new one (a link, the menu) arrives without one, and gets its own memory here.
     const st = history.state as { sw?: string } | null;
@@ -124,10 +127,13 @@ export function installPageMemory() {
 }
 
 /** Scroll back to `y` as soon as the page is tall enough (lists and pictures arrive over a few frames). */
+let restoring = 0;
 function restoreScroll(y: number | undefined) {
   if (!y) return;
+  const run = ++restoring;
   let tries = 0;
   const step = () => {
+    if (run !== restoring) return; // navigated or scrolled since: leave it
     const max = document.documentElement.scrollHeight - window.innerHeight;
     if (max >= y - 2 || tries++ > 60) {
       window.scrollTo(0, Math.min(y, Math.max(0, max)));

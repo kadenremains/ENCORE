@@ -43,7 +43,10 @@ test('back to a list brings back Show more, the sort and the scroll; opening it 
 
   // the same page opened from the menu: a new visit, back to the defaults
   await go(app, '#/artists');
+  await expect(app.locator('.page-title')).toHaveText(/artists/i);
   await app.locator('a[href="#/songs"]:visible').first().click();
+  await expect(app).toHaveURL(/#\/songs$/);
+  await expect(app.locator('.page-title')).toHaveText(/songs/i);
   await expect(sortSelect(app)).toHaveValue('plays');
   expect(await app.evaluate(() => window.scrollY)).toBeLessThan(50);
   expect(errors).toEqual([]);
