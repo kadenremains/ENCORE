@@ -27,7 +27,8 @@ test('back to a list brings back Show more, the sort and the scroll; opening it 
   await link.scrollIntoViewIfNeeded();
   const yAtClick = await app.evaluate(() => window.scrollY);
   await link.click();
-  await expect(app.locator('.page')).toContainText(/plays/i);
+  await expect(app).toHaveURL(/#\/song\//);
+  await expect(app.locator('.entity-name')).toBeVisible();
   expect(await app.evaluate(() => window.scrollY), 'a link opens at the top').toBeLessThan(50);
 
   // the browser's back arrow
@@ -61,6 +62,7 @@ test('History keeps its search and its older plays on back', async ({ app }) => 
   const n = await app.locator('.page .scrobble-row, .page li').count();
   const first = app.locator('.page a[href^="#/song/"], .page a[href^="#/artist/"]').first();
   await first.click();
+  await expect(app.locator('.entity-name')).toBeVisible();
   await app.goBack();
   await expect(search).toHaveValue('a');
   await expect.poll(() => app.locator('.page .scrobble-row, .page li').count()).toBe(n);
