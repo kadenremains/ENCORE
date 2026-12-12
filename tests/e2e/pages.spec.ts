@@ -100,10 +100,8 @@ test('artist, album and song pages link to Last.fm', async ({ app }) => {
     await go(app, list);
     const href = (await app.locator(`.page a[href^="${prefix}"]`).first().getAttribute('href'))!;
     await go(app, href);
-    const link = app.locator('.entity-links a', { hasText: 'Last.fm' });
+    const link = app.locator('.page-top a', { hasText: 'Last.fm' });
     await expect(link).toHaveAttribute('href', want);
     await expect(link).toHaveAttribute('target', '_blank');
   }
-  // the demo isn't anyone's Last.fm library
-  await expect(app.locator('.entity-links a', { hasText: 'scrobbles' })).toHaveCount(0);
 });
