@@ -64,6 +64,10 @@ export function ProjectInspector({ project }: { project: Project }) {
         <p className="muted small">Every block uses this unless you give it its own range.</p>
       </Section>
 
+      <Section title="Picks">
+        <Toggle value={!!project.showPlays} onChange={(v) => st.update((p) => void (p.showPlays = v || undefined))} label="Show plays on picks" />
+        <p className="muted small">Your plays next to every pick (award nominees, teams), counted for each block's time range. A Picks block can also show or hide them on its own.</p>
+      </Section>
       <Section title="Hide artists">
         <HideArtists project={project} />
       </Section>

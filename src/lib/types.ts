@@ -71,4 +71,12 @@ export interface RankedItem {
   /** previous-period rank (leaderboards) */
   prevRank?: number | null;
   prevCount?: number;
+  /** shown instead of the name (a pick's featured artist, or "Pick an album" for an empty one) */
+  label?: string;
+  /** the line under the name instead of the usual one */
+  sub?: string;
+  /** a picture of its own (a pick's, for one wrapped) */
+  pic?: { src: string; zoom: number; x: number; y: number };
+  /** not chosen yet */
+  empty?: boolean;
 }

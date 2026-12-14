@@ -84,6 +84,7 @@ test('new, duplicate and delete slides', async ({ app, errors }) => {
   const n0 = await blocks();
   const slides0 = await app.locator('.slide-thumb').count();
   await app.getByRole('button', { name: '+ New' }).click();
+  await app.getByRole('menuitem', { name: /^Blank/ }).click();
   await expect(app.locator('.slide-thumb')).toHaveCount(slides0 + 1);
   expect(await blocks()).toBe(0);
   await app.locator('.add-opt').first().click();

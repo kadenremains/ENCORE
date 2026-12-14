@@ -93,6 +93,31 @@ export function EntityImg({ kind, name, artist, size, shape = 'square', style, f
   );
 }
 
+/** A picture of its own (a pick's, for one wrapped), drawn like an entity's: same crop and zoom. */
+export function OwnPicture({ pic, size, shape = 'square', style }: { pic: { src: string; zoom: number; x: number; y: number }; size?: number; shape?: ImageShape; style?: CSSProperties }) {
+  const dim: CSSProperties = size ? { width: size, height: size, flex: `0 0 ${size}px` } : { width: '100%', height: '100%' };
+  return (
+    <div style={{ ...dim, borderRadius: shapeRadius(shape, size ?? 200), overflow: 'hidden', position: 'relative', background: 'rgba(127,127,127,0.2)', ...style }}>
+      <img
+        src={pic.src}
+        alt=""
+        draggable={false}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${pic.x}% ${pic.y}%`, transform: pic.zoom !== 1 ? `scale(${pic.zoom})` : undefined, transformOrigin: `${pic.x}% ${pic.y}%`, display: 'block' }}
+      />
+    </div>
+  );
+}
+
+/** The empty spot of a pick that hasn't been chosen yet. */
+export function EmptyPicture({ size, shape = 'square', color }: { size?: number; shape?: ImageShape; color: string }) {
+  const dim: CSSProperties = size ? { width: size, height: size, flex: `0 0 ${size}px` } : { width: '100%', height: '100%' };
+  return (
+    <div style={{ ...dim, borderRadius: shapeRadius(shape, size ?? 200), border: `${Math.max(2, (size ?? 200) * 0.02)}px dashed ${color}`, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', color, containerType: 'size' }}>
+      <span style={{ fontSize: '40cqmin', lineHeight: 1 }}>+</span>
+    </div>
+  );
+}
+
 export function Movement({ rank, prevRank, size, up, down, neutral, accent }: { rank: number; prevRank: number | null | undefined; size: number; up: string; down: string; neutral: string; accent: string }) {
   const style: CSSProperties = { fontSize: size, fontWeight: 800, lineHeight: 1, display: 'inline-flex', alignItems: 'center', gap: size * 0.15, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' };
   if (prevRank === undefined) return null;

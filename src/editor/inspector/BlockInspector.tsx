@@ -1,4 +1,5 @@
 import { useEditor } from '../editorStore';
+import { PicksSection } from './picksSection';
 import { type Block, type CardStyle, FONTS, type Project } from '../model';
 import { ColorInput, Field, NumberInput, RangePicker, Section, Segmented, Select, Slider, TextInput, Toggle } from '../../ui/controls';
 import { ChartSection, LeaderboardSection, MonthsSection, TopListSection } from './listSections';
@@ -16,6 +17,7 @@ export const TYPE_LABEL: Record<Block['type'], string> = {
   chart: 'Chart',
   months: '#1 by month',
   shape: 'Shape',
+  picks: 'Picks',
 };
 
 export function BlockInspector({ block, project }: { block: Block; project: Project }) {
@@ -164,5 +166,7 @@ export function TypeSection({ block, set, project }: { block: Block; set: SetFn;
       return <MonthsSection b={block} set={set} project={project} />;
     case 'shape':
       return <ShapeSection b={block} set={set} />;
+    case 'picks':
+      return <PicksSection b={block} set={set} project={project} />;
   }
 }

@@ -12,6 +12,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.2',
+    date: '2026-12-14',
+    title: 'Awards',
+    notes: [
+      { text: 'Make your own music awards: the new Music Awards template has a cover and every category (album, song, collab, feature, producer, rookies, All-UG teams), ready for your nominees.' },
+      { text: 'Picks: a new block for your own choices. Search your history (with pictures and plays) or type anyone in, put them in your order, list everyone on a collab, or show a featured artist first with the song’s cover.' },
+      { text: 'Tap a pick’s picture to change it for that wrapped, or tick “use as their picture everywhere”. Plays next to every pick are one switch away (off by default), and any category can count its own date range.' },
+      { text: '“+ New” slide now offers ready-made slides: a cover, one, two or three award categories, one or two teams of five, and a winner spotlight.' },
+    ],
+  },
+  {
     version: '3.1',
     date: '2026-12-03',
     title: 'Imported plays',

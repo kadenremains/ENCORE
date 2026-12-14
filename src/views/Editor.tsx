@@ -4,6 +4,7 @@ import { useEditor } from '../editor/editorStore';
 import { Stage } from '../editor/Stage';
 import { Inspector } from '../editor/Inspector';
 import { BLOCK_LIBRARY, type Block, type BlockType, type Project, type Slide } from '../editor/model';
+import { SLIDE_PRESETS } from '../editor/presets';
 import type { Library } from '../lib/library';
 import { MemoSlideCanvas, SlideCanvas } from '../render/SlideCanvas';
 import { deliverFiles, exportRatio, renderNodeToBlob, slugify } from '../lib/export';
@@ -170,8 +171,38 @@ function AddBlocks({ onAdd }: { onAdd: () => void }) {
 }
 
 function BlockIcon({ type }: { type: BlockType }) {
-  const icons: Record<BlockType, string> = { toplist: '☰', leaderboard: '⇅', stat: '#', image: '◩', text: 'T', chart: '▥', months: '▦', shape: '◯' };
+  const icons: Record<BlockType, string> = { toplist: '☰', leaderboard: '⇅', stat: '#', image: '◩', text: 'T', chart: '▥', months: '▦', shape: '◯', picks: '★' };
   return <span className="block-icon">{icons[type]}</span>;
+}
+
+/** "+ New": a blank slide, or a ready-made one (award categories, teams, a winner, a cover). */
+function NewSlideMenu({ onAdd, format }: { onAdd: (s: Slide) => void; format: Project['format'] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="new-slide">
+      <button className="mini-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        + New
+      </button>
+      {open && (
+        <div className="new-slide-menu" role="menu">
+          {SLIDE_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              role="menuitem"
+              className="new-slide-opt"
+              onClick={() => {
+                onAdd(p.build(format));
+                setOpen(false);
+              }}
+            >
+              <b>{p.label}</b>
+              <span className="muted small">{p.desc}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
 }
 
 function Slides() {
@@ -194,9 +225,7 @@ function Slides() {
     <div className="panel-section">
       <div className="panel-title">
         Slides <span className="muted">{project.slides.length}</span>
-        <button className="mini-btn" onClick={() => addSlide()}>
-          + New
-        </button>
+        <NewSlideMenu onAdd={(s) => addSlide(s)} format={project.format} />
       </div>
       <div className="slides">
         {project.slides.map((s, i) => (
@@ -249,6 +278,8 @@ function layerName(b: Block) {
       return b.text.split('\n')[0].slice(0, 28) || 'Text';
     case 'toplist':
       return b.title || `Top ${b.count} ${b.entity}s`;
+    case 'picks':
+      return b.title || `Picks · ${b.picks.filter((p) => p.name).length} of ${b.picks.length}`;
     case 'stat':
       return `Stat · ${b.stat}`;
     case 'image':

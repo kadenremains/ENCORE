@@ -11,16 +11,25 @@ export interface EntityRef {
   artist: string;
 }
 
+/** A picture for one pick in one wrapped (an award nominee): saved there, unless it's made theirs everywhere. */
+export interface PickPictureMode {
+  pic?: { src: string; zoom: number; x: number; y: number };
+  onSave: (pic: { src: string; zoom: number; x: number; y: number } | null) => void;
+}
+
 /** Modal for replacing / cropping the artwork of one artist, album or song. */
-export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: () => void }) {
+export function ImageEditor({ entity, onClose, forPick }: { entity: EntityRef; onClose: () => void; forPick?: PickPictureMode }) {
   useImagesVersion();
   const key = entityKey(entity.kind, entity.name, entity.artist);
   const existing = getOverride(key);
   const auto = currentImage(entity.kind, entity.name, entity.artist);
-  const [src, setSrc] = useState<string>(existing?.src ?? '');
-  const [zoom, setZoom] = useState(existing?.zoom ?? 1);
-  const [x, setX] = useState(existing?.x ?? 50);
-  const [y, setY] = useState(existing?.y ?? 50);
+  const start = forPick?.pic ?? existing;
+  const [src, setSrc] = useState<string>(start?.src ?? '');
+  const [zoom, setZoom] = useState(start?.zoom ?? 1);
+  const [x, setX] = useState(start?.x ?? 50);
+  const [y, setY] = useState(start?.y ?? 50);
+  // a pick's picture is for this wrapped only unless this is ticked
+  const [everywhere, setEverywhere] = useState(false);
   const [url, setUrl] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [linkNote, setLinkNote] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -76,7 +85,13 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
   const save = async () => {
     const finalSrc = src || shown;
     if (!finalSrc) return;
-    await setOverride({ key, src: finalSrc, zoom, x, y });
+    if (forPick && !everywhere) {
+      // only this pick in this wrapped (stored once, however many wrappeds or slides use the same picture)
+      forPick.onSave({ src: finalSrc, zoom, x, y });
+    } else {
+      await setOverride({ key, src: finalSrc, zoom, x, y });
+      forPick?.onSave(null); // the pick follows their picture again
+    }
     onClose();
   };
 
@@ -220,9 +235,30 @@ export function ImageEditor({ entity, onClose }: { entity: EntityRef; onClose: (
               <Slider value={y} min={0} max={100} onChange={setY} suffix="%" />
             </Field>
             <p className="muted small">Tip: drag the image to reposition it.</p>
+            {forPick && (
+              <label className="pick-everywhere">
+                <input type="checkbox" checked={everywhere} onChange={(e) => setEverywhere(e.target.checked)} />
+                <span>
+                  <b>Use as their picture everywhere</b>
+                  <br />
+                  <span className="muted small">Off: just this pick in this wrapped. On: {entity.kind === 'artist' ? 'their' : 'its'} picture across Encore, on all your devices.</span>
+                </span>
+              </label>
+            )}
             <PictureReport entity={entity} />
             <div className="row gap end">
-              {existing && (
+              {forPick?.pic && (
+                <button
+                  className="btn danger"
+                  onClick={() => {
+                    forPick.onSave(null);
+                    onClose();
+                  }}
+                >
+                  Use the usual picture
+                </button>
+              )}
+              {!forPick && existing && (
                 <button
                   className="btn danger"
                   onClick={async () => {

@@ -1,5 +1,6 @@
 import { getPrefs } from '../lib/prefs';
 import type { EntityKind, RangeSpec } from '../lib/types';
+import { categoriesSlide, coverSlide } from './presets';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -313,7 +314,53 @@ export interface ShapeBlock extends BlockBase {
   stroke: number;
 }
 
-export type Block = TextBlock | TopListBlock | LeaderboardBlock | StatBlock | ImageBlock | ChartBlock | MonthsBlock | ShapeBlock;
+/** A picture chosen for one pick, for this wrapped only (the entity's own picture is left alone). */
+export interface PickPicture {
+  src: string;
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+/** One hand-picked artist, album or song (awards, personal lists). */
+export interface Pick {
+  id: string;
+  kind: EntityKind;
+  /** the artist's, album's or song's name; '' while it hasn't been chosen */
+  name: string;
+  /** its artist (an album's album artist) */
+  artist: string;
+  /** a song's featured artist, shown first: "Che" · "on Gourmet by Tezzus" (the picture stays the song's cover) */
+  feat?: string;
+  /** the line under the name instead of the usual one ("Molly Santana, Rico Nasty & Pz'") */
+  sub?: string;
+  /** a picture for this wrapped only */
+  pic?: PickPicture;
+}
+
+export type PicksLayout = 'list' | 'ledger' | 'grid' | 'hero';
+
+/** Your own choices, in your order: an award category, a team, any list you pick yourself. */
+export interface PicksBlock extends BlockBase {
+  type: 'picks';
+  /** what a new pick is: an artist, album or song */
+  entity: EntityKind;
+  picks: Pick[];
+  layout: PicksLayout;
+  columns: number;
+  showImages: boolean;
+  imageShape: ImageShape;
+  /** the first one bigger: the winner */
+  featureFirst: boolean;
+  showRank: boolean;
+  /** plays (in the block's range): 'auto' follows the wrapped's "show plays" switch */
+  plays: 'auto' | 'show' | 'hide';
+  countLabel: string;
+  itemScale: number;
+  gap: number;
+}
+
+export type Block = TextBlock | TopListBlock | LeaderboardBlock | StatBlock | ImageBlock | ChartBlock | MonthsBlock | ShapeBlock | PicksBlock;
 export type BlockType = Block['type'];
 
 export interface Slide {
@@ -338,6 +385,8 @@ export interface Project {
   hideArtists?: string[];
   /** a "You vs." wrapped: only who it compares you with is saved; the comparison is loaded on opening */
   versus?: { friend: string };
+  /** plays next to every pick (Picks blocks set to follow it); off unless turned on */
+  showPlays?: boolean;
 }
 
 /* ---------------- block factories ---------------- */
@@ -412,11 +461,35 @@ export function makeBlock(type: BlockType, over: Partial<Block> = {}): Block {
       return { ...baseBlock({ h: 900, title: 'Your #1 every month', showTitle: true }), type, entity: 'artist', columns: 3, showImages: true, showCounts: false, imageShape: 'rounded', ...over } as MonthsBlock;
     case 'shape':
       return { ...baseBlock({ w: 400, h: 400 }), type, shape: 'rect', fill: '#ffffff', useAccent: true, stroke: 0, ...over } as ShapeBlock;
+    case 'picks': {
+      const entity = (over as Partial<PicksBlock>).entity ?? 'artist';
+      return {
+        ...baseBlock({ h: 560 }),
+        type,
+        entity,
+        picks: Array.from({ length: 3 }, () => emptyPick(entity)),
+        layout: 'list',
+        columns: 3,
+        showImages: true,
+        imageShape: 'rounded',
+        featureFirst: false,
+        showRank: false,
+        plays: 'auto',
+        countLabel: 'plays',
+        itemScale: 1,
+        gap: 24,
+        ...over,
+      } as PicksBlock;
+    }
   }
 }
 
+/** A pick that hasn't been chosen yet. */
+export const emptyPick = (kind: EntityKind): Pick => ({ id: uid(), kind, name: '', artist: '' });
+
 export const BLOCK_LIBRARY: { type: BlockType; label: string; desc: string }[] = [
   { type: 'toplist', label: 'Top list', desc: 'Artists, albums or songs' },
+  { type: 'picks', label: 'Picks', desc: 'Your own choices: awards, teams' },
   { type: 'leaderboard', label: 'Leaderboard', desc: 'Ranks with ▲▼ movement' },
   { type: 'stat', label: 'Big stat', desc: 'One number, big' },
   { type: 'image', label: 'Image', desc: 'Your #1 or an upload' },
@@ -617,6 +690,36 @@ export const TEMPLATES: Template[] = [
         makeBlock('toplist', { x: 60, y: 210, w: f.w - 120, h: f.w - 120, entity: 'album', count: 16, layout: 'collage', columns: 4, gap: 8, imageShape: 'square', showTitle: false, title: '' }),
         T({ x: 60, y: f.h - 120, w: f.w - 120, h: 60, text: '{user} · {scrobbles} scrobbles', size: 32, weight: 500, fontRole: 'body', letterSpacing: 0, useAccent: true }),
       ]),
+    ],
+  },
+  {
+    id: 'awards',
+    name: 'Music Awards',
+    desc: 'Your own award show: categories with nominees you pick, teams, a cover',
+    format: 'story',
+    theme: 'Mono',
+    build: (f) => [
+      coverSlide(f, 'My {year}\nUG Music Awards'),
+      categoriesSlide(f, 'Albums & songs', [
+        { title: 'Album Of The Year', kind: 'album', count: 3 },
+        { title: 'Short Form Project Of The Year', kind: 'album', count: 3 },
+        { title: 'Song Of The Year', kind: 'track', count: 3 },
+      ]),
+      categoriesSlide(f, 'Collabs, features, producers', [
+        { title: 'Collab Of The Year', kind: 'track', count: 3 },
+        { title: 'Feature Performance Of The Year', kind: 'track', count: 3 },
+        { title: 'Producer Of The Year', kind: 'artist', count: 3 },
+      ]),
+      categoriesSlide(f, 'Artists', [
+        { title: 'Most Improved Artist Of The Year', kind: 'artist', count: 3 },
+        { title: 'Rookie Of The Year', kind: 'artist', count: 3 },
+        { title: 'Artist Of The Year', kind: 'artist', count: 3 },
+      ]),
+      categoriesSlide(f, 'All-UG teams', [
+        { title: 'All-UG First Team', kind: 'artist', count: 5 },
+        { title: 'All-UG Second Team', kind: 'artist', count: 5 },
+      ]),
+      categoriesSlide(f, 'Rookie team', [{ title: 'All-UG Rookie First Team', kind: 'artist', count: 5 }]),
     ],
   },
   {

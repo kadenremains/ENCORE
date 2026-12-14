@@ -17,8 +17,10 @@ import {
   type TextBlock,
   type Theme,
   type TopListBlock,
+  type PicksBlock,
 } from '../editor/model';
-import { EntityImg, Movement, fmtNum, shapeRadius } from './primitives';
+import { findEntity } from '../lib/library';
+import { EmptyPicture, EntityImg, Movement, OwnPicture, fmtNum, shapeRadius } from './primitives';
 import { reportBroken, useWorkingPicture } from '../lib/images';
 import type { ImageShape } from '../editor/model';
 import { formatDate } from '../lib/fmt';
@@ -90,8 +92,20 @@ export function innerSize(b: Block) {
 const ellipsis: CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 };
 
 function subFor(item: RankedItem, showSub: boolean) {
-  if (!showSub || item.kind === 'artist') return '';
+  if (!showSub) return '';
+  if (item.sub !== undefined) return item.sub;
+  if (item.kind === 'artist') return '';
   return item.artist;
+}
+
+/** The name as shown (a pick can show its featured artist, or a "pick one" note, instead). */
+const shownName = (it: RankedItem) => it.label ?? it.name;
+
+/** An item's picture: its own (a pick's), an empty spot (a pick not chosen yet), or the entity's. */
+function ItemImg({ it, size, shape, p, style }: { it: RankedItem; size?: number; shape: ImageShape; p: Pal; style?: CSSProperties }) {
+  if (it.empty) return <EmptyPicture size={size} shape={shape} color={p.muted} />;
+  if (it.pic) return <OwnPicture pic={it.pic} size={size} shape={shape} style={style} />;
+  return <EntityImg kind={it.kind} name={it.name} artist={it.artist} size={size} shape={shape} style={style} />;
 }
 
 /* ---------------- tokens ---------------- */
@@ -261,6 +275,8 @@ function renderBody(ctx: RenderCtx, b: Block): ReactNode {
       return <MonthsView ctx={ctx} b={b} />;
     case 'shape':
       return <ShapeView ctx={ctx} b={b} />;
+    case 'picks':
+      return <PicksView ctx={ctx} b={b} />;
   }
 }
 
@@ -307,7 +323,9 @@ interface RowProps {
   w: number;
 }
 
-function ListRow({ item, h, b, p, rankWidth, feature, w }: RowProps) {
+function ListRow({ item, h, b: block, p, rankWidth, feature, w }: RowProps) {
+  // a pick not chosen yet has no plays to show
+  const b = item.empty ? { ...block, showCounts: false } : block;
   const s = b.itemScale;
   // scale with row height, but never so big that names get squeezed out by narrow boxes
   const nameSize = Math.max(10, Math.min(h * (feature ? 0.26 : 0.36), w * (feature ? 0.05 : 0.058)) * s);
@@ -319,9 +337,9 @@ function ListRow({ item, h, b, p, rankWidth, feature, w }: RowProps) {
           {item.rank}
         </div>
       )}
-      {b.showImages && <EntityImg kind={item.kind} name={item.name} artist={item.artist} size={Math.min(h, w * (feature ? 0.34 : 0.22))} shape={shapeFor(p, b.imageShape)} />}
+      {b.showImages && <ItemImg it={item} p={p} size={Math.min(h, w * (feature ? 0.34 : 0.22))} shape={shapeFor(p, b.imageShape)} />}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: nameSize * 0.12 }}>
-        <div style={{ ...ellipsis, lineHeight: 1.15, ...(feature ? { fontSize: nameSize * 1.4, fontWeight: 700, fontFamily: p.heading, letterSpacing: p.tracking } : nameStyle(p, nameSize)) }}>{item.name}</div>
+        <div style={{ ...ellipsis, lineHeight: 1.15, ...(feature ? { fontSize: nameSize * 1.4, fontWeight: 700, fontFamily: p.heading, letterSpacing: p.tracking } : nameStyle(p, nameSize)) }}>{shownName(item)}</div>
         {(sub || (b.showCounts && feature)) && (
           <div style={{ ...ellipsis, fontSize: nameSize * 0.72, color: p.muted, lineHeight: 1.2 }}>
             {sub}
@@ -377,8 +395,9 @@ function GridLayout({ items, b, p, w, h, count, collage }: { items: RankedItem[]
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, ${cell}px)`, gap: b.gap, width: gridW, margin: '0 auto' }}>
       {items.map((it) => (
         <div key={it.idx} style={{ width: cell, minWidth: 0 }}>
+          {/* (a pick not chosen yet shows no plays) */}
           <div style={{ position: 'relative' }}>
-            <EntityImg kind={it.kind} name={it.name} artist={it.artist} size={cell} shape={shapeFor(p, b.imageShape)} />
+            <ItemImg it={it} p={p} size={cell} shape={shapeFor(p, b.imageShape)} />
             {b.showRank && (
               <div
                 style={{
@@ -406,10 +425,10 @@ function GridLayout({ items, b, p, w, h, count, collage }: { items: RankedItem[]
           </div>
           {!collage && (
             <div style={{ paddingTop: capFont * 0.45 }}>
-              <div style={{ ...ellipsis, lineHeight: 1.2, ...nameStyle(p, capFont) }}>{it.name}</div>
+              <div style={{ ...ellipsis, lineHeight: 1.2, ...nameStyle(p, capFont) }}>{shownName(it)}</div>
               {(b.showSub || b.showCounts) && (
                 <div style={{ ...ellipsis, fontSize: capFont * 0.8, color: p.muted, lineHeight: 1.3 }}>
-                  {[subFor(it, b.showSub), b.showCounts ? `${fmtNum(it.count)} ${b.countLabel}` : ''].filter(Boolean).join(' · ')}
+                  {[subFor(it, b.showSub), b.showCounts && !it.empty ? `${fmtNum(it.count)} ${b.countLabel}` : ''].filter(Boolean).join(' · ')}
                 </div>
               )}
             </div>
@@ -438,8 +457,8 @@ function PodiumLayout({ items, b, p, w, h, count }: { items: RankedItem[]; b: To
           const barH = (podH - img - font * 3.4) * heights[i];
           return (
             <div key={it.idx} style={{ width: colW, display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
-              <EntityImg kind={it.kind} name={it.name} artist={it.artist} size={img} shape={shapeFor(p, b.imageShape)} />
-              <div style={{ ...ellipsis, maxWidth: '100%', ...nameStyle(p, font), marginTop: font * 0.5, textAlign: 'center' }}>{it.name}</div>
+              <ItemImg it={it} p={p} size={img} shape={shapeFor(p, b.imageShape)} />
+              <div style={{ ...ellipsis, maxWidth: '100%', ...nameStyle(p, font), marginTop: font * 0.5, textAlign: 'center' }}>{shownName(it)}</div>
               <div style={{ ...ellipsis, maxWidth: '100%', fontSize: font * 0.75, color: p.muted, marginBottom: font * 0.5, textAlign: 'center' }}>
                 {b.showCounts ? `${fmtNum(it.count)} ${b.countLabel}` : subFor(it, b.showSub)}
               </div>
@@ -479,12 +498,12 @@ function HeroLayout({ items, b, p, w, h, count }: { items: RankedItem[]; b: TopL
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: b.gap }}>
       <div style={{ position: 'relative', height: heroH, flex: `0 0 ${heroH}px`, borderRadius: shapeRadius(shapeFor(p, b.imageShape === 'circle' ? 'rounded' : b.imageShape), Math.min(w, heroH) * 0.4), overflow: 'hidden' }}>
-        <EntityImg kind={first.kind} name={first.name} artist={first.artist} shape="square" />
+        <ItemImg it={first} p={p} shape="square" />
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 45%, rgba(0,0,0,0.75))' }} />
         <div style={{ position: 'absolute', left: font * 0.6, right: font * 0.6, bottom: font * 0.5, color: '#fff' }}>
           {b.showRank && <div style={{ fontSize: font * 0.45, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.85 }}>No. {first.rank}</div>}
-          <div style={{ fontFamily: p.heading, fontSize: font, fontWeight: 800, lineHeight: 1.02, letterSpacing: p.tracking, ...ellipsis }}>{first.name}</div>
-          <div style={{ fontSize: font * 0.4, opacity: 0.85, ...ellipsis }}>{[subFor(first, b.showSub), b.showCounts ? `${fmtNum(first.count)} ${b.countLabel}` : ''].filter(Boolean).join(' · ')}</div>
+          <div style={{ fontFamily: p.heading, fontSize: font, fontWeight: 800, lineHeight: 1.02, letterSpacing: p.tracking, ...ellipsis }}>{shownName(first)}</div>
+          <div style={{ fontSize: font * 0.4, opacity: 0.85, ...ellipsis }}>{[subFor(first, b.showSub), b.showCounts && !first.empty ? `${fmtNum(first.count)} ${b.countLabel}` : ''].filter(Boolean).join(' · ')}</div>
         </div>
       </div>
       {rest.length > 0 && <ListLayout items={rest} b={{ ...b, featureFirst: false }} p={p} w={w} h={h - heroH - b.gap} count={Math.max(1, count - 1)} />}
@@ -501,13 +520,13 @@ function BarsLayout({ items, b, p, h, count }: { items: RankedItem[]; b: TopList
     <div style={{ display: 'flex', flexDirection: 'column', gap: b.gap, height: '100%' }}>
       {items.map((it) => (
         <div key={it.idx} style={{ display: 'flex', alignItems: 'center', gap: rowH * 0.2, height: rowH }}>
-          {b.showImages && <EntityImg kind={it.kind} name={it.name} artist={it.artist} size={rowH} shape={shapeFor(p, b.imageShape)} />}
+          {b.showImages && <ItemImg it={it} p={p} size={rowH} shape={shapeFor(p, b.imageShape)} />}
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: rowH * 0.08 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: font * 0.5, minWidth: 0 }}>
               {b.showRank && <span style={{ fontFamily: p.heading, fontWeight: 800, fontSize: font, color: p.accent }}>{it.rank}</span>}
               <span style={{ ...ellipsis, flex: 1, ...nameStyle(p, font) }}>
-                {it.name}
-                {subFor(it, b.showSub) && <span style={{ color: p.muted, fontWeight: 400 }}> · {it.artist}</span>}
+                {shownName(it)}
+                {subFor(it, b.showSub) && <span style={{ color: p.muted, fontWeight: 400 }}> · {subFor(it, b.showSub)}</span>}
               </span>
               {b.showCounts && <span style={{ fontSize: font * 0.85, color: p.muted, fontVariantNumeric: 'tabular-nums' }}>{fmtNum(it.count)}</span>}
             </div>
@@ -544,12 +563,12 @@ function LedgerLayout({ items, b, p, w, h, count }: { items: RankedItem[]; b: To
                 {String(it.rank).padStart(2, '0')}
               </div>
             )}
-            {b.showImages && <EntityImg kind={it.kind} name={it.name} artist={it.artist} size={thumb} shape={shapeFor(p, b.imageShape)} />}
+            {b.showImages && <ItemImg it={it} p={p} size={thumb} shape={shapeFor(p, b.imageShape)} />}
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ ...ellipsis, lineHeight: 1.15, ...nameStyle(p, name) }}>{it.name}</div>
+              <div style={{ ...ellipsis, lineHeight: 1.15, ...nameStyle(p, name) }}>{shownName(it)}</div>
               {sub && <div style={{ ...ellipsis, fontSize: meta, color: p.muted, letterSpacing: '0.04em', marginTop: meta * 0.3, fontFamily: p.body }}>{sub}</div>}
             </div>
-            {b.showCounts && (
+            {b.showCounts && !it.empty && (
               <div style={{ textAlign: 'right', whiteSpace: 'nowrap', lineHeight: 1 }}>
                 <span style={{ fontFamily: p.heading, fontSize: name * 1.25, letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(it.count)}</span>
                 {b.countLabel && <span style={{ fontFamily: p.body, fontSize: meta * 0.95, color: p.muted, marginLeft: meta * 0.4 }}>{b.countLabel}</span>}
@@ -585,6 +604,48 @@ function TopListView({ ctx, b }: { ctx: RenderCtx; b: TopListBlock }) {
       return <HeroLayout {...props} />;
     case 'bars':
       return <BarsLayout {...props} />;
+    case 'ledger':
+      return <LedgerLayout {...props} />;
+    default:
+      return <ListLayout {...props} />;
+  }
+}
+
+/* ---------------- picks ---------------- */
+
+const PICK_NOUN: Record<EntityKind, string> = { artist: 'an artist', album: 'an album', track: 'a song' };
+
+/** Each pick as a list item: its names, its own picture, and its plays in the block's range. */
+export function pickItems(ctx: RenderCtx, b: PicksBlock): RankedItem[] {
+  const { stats } = blockRange(ctx, b);
+  return b.picks.map((pk, i) => {
+    if (!pk.name) return { kind: pk.kind, idx: i, name: '', artist: '', count: 0, rank: i + 1, empty: true, label: `Pick ${PICK_NOUN[pk.kind]}`, sub: '' };
+    const idx = findEntity(ctx.lib, pk.kind, pk.name, pk.artist);
+    const count = idx >= 0 ? (stats.rankMap(pk.kind).get(idx)?.count ?? 0) : 0;
+    const item: RankedItem = { kind: pk.kind, idx: i, name: pk.name, artist: pk.artist, count, rank: i + 1 };
+    if (pk.feat) {
+      item.label = pk.feat;
+      item.sub = pk.sub ?? `on ${pk.name} by ${pk.artist}`;
+    } else if (pk.sub !== undefined) item.sub = pk.sub;
+    if (pk.pic) item.pic = pk.pic;
+    return item;
+  });
+}
+
+function PicksView({ ctx, b }: { ctx: RenderCtx; b: PicksBlock }) {
+  const p = palette(ctx, b);
+  const items = pickItems(ctx, b);
+  const { w, h } = innerSize(b);
+  if (!items.length) return <div style={{ color: p.muted, fontSize: 28, padding: 12 }}>Add your picks.</div>;
+  const showCounts = b.plays === 'show' || (b.plays === 'auto' && !!ctx.project.showPlays);
+  // drawn with the top list's layouts: the same looks, with your own choices in your order
+  const list: TopListBlock = { ...b, type: 'toplist', discoveries: false, count: items.length, offset: 0, layout: b.layout, showSub: true, showCounts };
+  const props = { items, b: list, p, w, h, count: items.length };
+  switch (b.layout) {
+    case 'grid':
+      return <GridLayout {...props} />;
+    case 'hero':
+      return <HeroLayout {...props} />;
     case 'ledger':
       return <LedgerLayout {...props} />;
     default:

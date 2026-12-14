@@ -88,18 +88,19 @@ export const MemoSlideCanvas = memo(
     a.project.range === b.project.range &&
     a.project.hideArtists === b.project.hideArtists &&
     a.project.avgTrackMinutes === b.project.avgTrackMinutes &&
+    a.project.showPlays === b.project.showPlays &&
     a.project.format === b.project.format,
 );
 
 /**
  * What every block on a slide draws from. The editor makes a new project object on every edit, so
  * this keeps the same context while the parts blocks use (the slide's theme, the range, hidden
- * artists, minutes per play) stay the same: then BlockView's memo lets untouched blocks skip
- * redrawing. (Blocks read nothing else from the project.)
+ * artists, minutes per play, plays on picks) stay the same: then BlockView's memo lets untouched
+ * blocks skip redrawing. (Blocks read nothing else from the project: add anything new here.)
  */
 export function useRenderCtx(lib: Library, project: Project, slide: Slide, username: string): RenderCtx {
   const theme = slideTheme(project, slide);
-  const key = JSON.stringify([theme, project.range, project.hideArtists ?? null, project.avgTrackMinutes]);
+  const key = JSON.stringify([theme, project.range, project.hideArtists ?? null, project.avgTrackMinutes, !!project.showPlays]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- by value: the key covers what blocks read
   return useMemo(() => ({ lib, project, theme, username }), [lib, username, key]);
 }
