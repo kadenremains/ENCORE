@@ -623,10 +623,11 @@ export function pickItems(ctx: RenderCtx, b: PicksBlock): RankedItem[] {
     const idx = findEntity(ctx.lib, pk.kind, pk.name, pk.artist);
     const count = idx >= 0 ? (stats.rankMap(pk.kind).get(idx)?.count ?? 0) : 0;
     const item: RankedItem = { kind: pk.kind, idx: i, name: pk.name, artist: pk.artist, count, rank: i + 1 };
-    if (pk.feat) {
-      item.label = pk.feat;
-      item.sub = pk.sub ?? `on ${pk.name} by ${pk.artist}`;
-    } else if (pk.sub !== undefined) item.sub = pk.sub;
+    // the usual lines (a featured artist first, the song under it), unless written your way
+    if (pk.feat) item.sub = `on ${pk.name} by ${pk.artist}`;
+    if (pk.sub !== undefined) item.sub = pk.sub;
+    if (pk.title !== undefined) item.label = pk.title;
+    else if (pk.feat) item.label = pk.feat;
     if (pk.pic) item.pic = pk.pic;
     return item;
   });

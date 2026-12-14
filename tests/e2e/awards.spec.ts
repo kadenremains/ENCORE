@@ -39,11 +39,21 @@ test.describe('award picks', () => {
     const song = (await app.locator('.pick-results .pick-name').first().innerText()).trim();
     await app.locator('.pick-results button').first().click();
     await expect(app.locator('.stage')).toContainText(song);
-    // the featured artist goes first, the song under it
-    await app.locator('.pick-row').first().locator('.pick-text').click();
+    // the texts are behind the ▾ (closed until you want them): a featured artist goes first, the song under it
+    await expect(app.getByPlaceholder('e.g. Che')).toHaveCount(0);
+    await app.locator('.pick-row').first().getByTitle('Edit the texts').click();
     await app.getByPlaceholder('e.g. Che').fill('Che');
-    await app.locator('.pick-editor').getByRole('button', { name: 'Done' }).click();
     await expect(app.locator('.stage')).toContainText(`on ${song} by`);
+    // written your way, then back to the usual with one button
+    await app.locator('.pick-texts input').first().fill('My Title');
+    await app.locator('.pick-texts input').last().fill('Molly Santana, Rico Nasty & Pz′');
+    await expect(app.locator('.stage')).toContainText('My Title');
+    await expect(app.locator('.stage')).toContainText('Molly Santana, Rico Nasty & Pz′');
+    await app.getByRole('button', { name: 'Reset to default' }).click();
+    await expect(app.locator('.stage')).not.toContainText('My Title');
+    await expect(app.locator('.stage')).toContainText(song);
+    await app.getByPlaceholder('e.g. Che').fill('Che');
+    await app.locator('.pick-row').first().getByTitle('Edit the texts').click();
     // reorder: down, and back up
     await app.locator('.pick-row').first().getByTitle('Down').click();
     await expect(app.locator('.pick-row').nth(1)).toContainText('Che');

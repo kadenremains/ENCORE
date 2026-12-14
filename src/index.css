@@ -5331,3 +5331,6 @@ button.rule-main {
 .new-slide-opt:focus-visible {
   background: var(--panel-3);
 }
+.pick-more.on {
+  transform: rotate(180deg);
+}

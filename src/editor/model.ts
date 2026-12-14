@@ -330,6 +330,8 @@ export interface Pick {
   name: string;
   /** its artist (an album's album artist) */
   artist: string;
+  /** the name as shown, written your way (the real name still finds its picture and plays) */
+  title?: string;
   /** a song's featured artist, shown first: "Che" · "on Gourmet by Tezzus" (the picture stays the song's cover) */
   feat?: string;
   /** the line under the name instead of the usual one ("Molly Santana, Rico Nasty & Pz'") */

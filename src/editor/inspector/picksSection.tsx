@@ -17,6 +17,7 @@ const KIND_ONE: Record<EntityKind, string> = { artist: 'Artist', album: 'Album',
 export function PicksSection({ b, set, project }: { b: PicksBlock; set: SetFn; project: Project }) {
   const [open, setOpen] = useState<string | null>(null); // the pick being chosen / edited
   const [picture, setPicture] = useState<string | null>(null); // the pick whose picture is open
+  const [texts, setTexts] = useState<string | null>(null); // the pick whose texts are open
   const n = (k: keyof PicksBlock) => (v: number) => set({ [k]: v } as Partial<Block>, `${b.id}:${String(k)}`);
   const setPicks = (picks: Pick[], merge?: string) => set({ picks } as Partial<Block>, merge);
   const change = (id: string, patch: Partial<Pick>, merge?: string) => setPicks(b.picks.map((p) => (p.id === id ? dropEmpty({ ...p, ...patch }) : p)), merge);
@@ -43,7 +44,7 @@ export function PicksSection({ b, set, project }: { b: PicksBlock; set: SetFn; p
                   {!pk.name ? <EmptyPicture size={44} shape="rounded" color="currentColor" /> : pk.pic ? <OwnPicture pic={pk.pic} size={44} shape="rounded" /> : <EntityImg kind={pk.kind} name={pk.name} artist={pk.artist} size={44} shape="rounded" />}
                 </button>
                 <button className="pick-text" onClick={() => setOpen(open === pk.id ? null : pk.id)}>
-                  <span className="pick-name">{pk.name ? (pk.feat ?? pk.name) : `Choose ${KIND_ONE[pk.kind].toLowerCase()} ${i + 1}`}</span>
+                  <span className="pick-name">{pk.name ? shownName(pk) : `Choose ${KIND_ONE[pk.kind].toLowerCase()} ${i + 1}`}</span>
                   <span className="pick-sub muted small">{pk.name ? subLine(pk) : 'tap to pick'}</span>
                 </button>
                 <div className="pick-tools">
@@ -56,9 +57,13 @@ export function PicksSection({ b, set, project }: { b: PicksBlock; set: SetFn; p
                   <button className="icon-btn danger" title="Remove" onClick={() => setPicks(b.picks.filter((p) => p.id !== pk.id))}>
                     ✕
                   </button>
+                  <button className={`icon-btn pick-more ${texts === pk.id ? 'on' : ''}`} title="Edit the texts" aria-expanded={texts === pk.id} disabled={!pk.name} onClick={() => setTexts(texts === pk.id ? null : pk.id)}>
+                    ▾
+                  </button>
                 </div>
               </div>
               {open === pk.id && <PickEditor pk={pk} block={b} project={project} onChange={(patch, merge) => change(pk.id, patch, merge)} onDone={() => setOpen(null)} />}
+              {texts === pk.id && pk.name && <PickTexts pk={pk} onChange={(patch, merge) => change(pk.id, patch, merge)} />}
             </li>
           ))}
         </ol>
@@ -136,6 +141,9 @@ export function PicksSection({ b, set, project }: { b: PicksBlock; set: SetFn; p
   );
 }
 
+/** A pick's name as it will show. */
+const shownName = (pk: Pick) => pk.title ?? pk.feat ?? pk.name;
+
 /** The line under a pick's name, as it will show. */
 function subLine(pk: Pick) {
   if (pk.sub !== undefined) return pk.sub || '(nothing)';
@@ -147,12 +155,13 @@ function subLine(pk: Pick) {
 function dropEmpty(p: Pick): Pick {
   const out = { ...p };
   if (!out.feat) delete out.feat;
+  if (out.title === undefined) delete out.title;
   if (out.sub === undefined) delete out.sub;
   if (!out.pic) delete out.pic;
   return out;
 }
 
-/** Choosing one pick (search your history, or type it), and its extra lines. */
+/** Choosing one pick: search your history, or type it. */
 function PickEditor({ pk, block, project, onChange, onDone }: { pk: Pick; block: PicksBlock; project: Project; onChange: (patch: Partial<Pick>, merge?: string) => void; onDone: () => void }) {
   const lib = useApp((s) => s.lib);
   const [kind, setKind] = useState<EntityKind>(pk.kind);
@@ -161,7 +170,7 @@ function PickEditor({ pk, block, project, onChange, onDone }: { pk: Pick; block:
   const results = useMemo(() => (lib ? searchLibrary(lib, kind, q, resolveRange(block.range ?? project.range)) : []), [lib, kind, q, block.range, project.range]);
   const choose = (name: string, artist: string) => {
     // a new choice starts clean: its own picture and lines belonged to the old one
-    onChange({ kind, name, artist, pic: undefined, feat: undefined, sub: undefined });
+    onChange({ kind, name, artist, pic: undefined, title: undefined, feat: undefined, sub: undefined });
     setQ('');
     onDone();
   };
@@ -195,21 +204,37 @@ function PickEditor({ pk, block, project, onChange, onDone }: { pk: Pick; block:
           <span className="muted small">For someone who isn't in your history (a producer, say).</span>
         </div>
       )}
-      {pk.name && (
-        <>
-          {pk.kind === 'track' && (
-            <Field label="Featured artist" hint={`Shown first: "Che" · "on ${pk.name} by ${pk.artist}". The picture stays the song's cover.`}>
-              <TextInput value={pk.feat ?? ''} onChange={(v) => onChange({ feat: v || undefined }, `${pk.id}:feat`)} placeholder="e.g. Che" />
-            </Field>
-          )}
-          <Field label="Line under the name" hint="Empty: the usual one. Collabs: list everyone on it.">
-            <TextInput value={pk.sub ?? ''} onChange={(v) => onChange({ sub: v === '' ? undefined : v }, `${pk.id}:sub`)} placeholder={subLine({ ...pk, sub: undefined })} />
-          </Field>
-        </>
-      )}
       <div className="row gap end">
         <button className="btn small" onClick={onDone}>
           Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A pick's texts, written your way (from the ▾ on its row): the name, a song's featured artist, the
+ * line under it. Empty fields show the usual text; "Reset to default" clears them all.
+ */
+function PickTexts({ pk, onChange }: { pk: Pick; onChange: (patch: Partial<Pick>, merge?: string) => void }) {
+  const edited = pk.title !== undefined || !!pk.feat || pk.sub !== undefined;
+  return (
+    <div className="pick-editor pick-texts">
+      <Field label={pk.kind === 'artist' ? 'Name' : pk.kind === 'album' ? 'Album title' : 'Song title'} hint="As it shows on the slide. Its picture and plays still come from what you picked.">
+        <TextInput value={pk.title ?? ''} onChange={(v) => onChange({ title: v === '' ? undefined : v }, `${pk.id}:title`)} placeholder={pk.feat ?? pk.name} />
+      </Field>
+      {pk.kind === 'track' && (
+        <Field label="Featured artist" hint={`Shown first, the song under it: "Che" · "on ${pk.name} by ${pk.artist}". The picture stays the song's cover.`}>
+          <TextInput value={pk.feat ?? ''} onChange={(v) => onChange({ feat: v || undefined }, `${pk.id}:feat`)} placeholder="e.g. Che" />
+        </Field>
+      )}
+      <Field label={pk.kind === 'artist' ? 'Line under the name' : 'Artist line'} hint="Collabs: list everyone on it.">
+        <TextInput value={pk.sub ?? ''} onChange={(v) => onChange({ sub: v === '' ? undefined : v }, `${pk.id}:sub`)} placeholder={subLine({ ...pk, sub: undefined }) === 'Artist' ? '(none)' : subLine({ ...pk, sub: undefined })} />
+      </Field>
+      <div className="row gap end">
+        <button className="btn small" disabled={!edited} onClick={() => onChange({ title: undefined, feat: undefined, sub: undefined })}>
+          Reset to default
         </button>
       </div>
     </div>

@@ -34,6 +34,11 @@ describe('picks', () => {
     expect(empty).toMatchObject({ empty: true, label: 'Pick an album' });
   });
 
+  it('show your own name and line when written, the real ones otherwise', () => {
+    const b = block({ picks: [{ id: 'a', kind: 'track', name: 'Gourmet', artist: 'Tezzus', feat: 'Che', title: 'GOURMET!!', sub: 'Tezzus & Che' }] });
+    expect(pickItems(ctx, b)[0]).toMatchObject({ label: 'GOURMET!!', sub: 'Tezzus & Che', name: 'Gourmet', count: 2 });
+  });
+
   it('use a block\'s own range over the wrapped\'s', () => {
     const b = block({ range: { preset: 'custom', start: '2025-01-01', end: '2025-12-31' }, picks: [{ id: 'a', kind: 'track', name: 'Gourmet', artist: 'Tezzus' }] });
     expect(pickItems(ctx, b)[0].count).toBe(1);
