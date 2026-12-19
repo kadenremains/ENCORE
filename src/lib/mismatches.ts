@@ -67,7 +67,7 @@ export interface Mismatch {
 /** A merge you made in Encore: scrobbles matching `from` are counted as `to`. */
 export interface Fix {
   /** song: a song moved to another artist and name ("Yhapojj - Tummy Ache" by a channel → "Tummy Ache" by Yhapojj) */
-  k: 'artist' | 'album' | 'track' | 'song-album' | 'song';
+  k: 'artist' | 'album' | 'track' | 'song-album' | 'song' | 'album-artist';
   /** song artist, lowercase (album / track / song-album / song) */
   a?: string;
   /** song, lowercase (song-album) */
@@ -75,6 +75,7 @@ export interface Fix {
   /** lowercase name being replaced ('' = no album, for song-album) */
   from: string;
   to: string;
+  /** album-artist: the song (lowercase); `to` is who its album is credited to */
   /** song: the artist it moves to, as you spelled it */
   ta?: string;
   /** the mismatch it came from (undo works per mismatch) */
@@ -161,6 +162,9 @@ function trackTags(name: string): Tag[] {
 
 /* ------------------------------------------------------------------ merges */
 
+/** A song-album merge's `from` for "every album it's scrobbled from" (a song's own album, set in its settings). */
+export const ANY_ALBUM = '\u0001';
+
 /**
  * Apply your merges to the raw history. Returns new objects only for scrobbles that change, so the
  * stored history is never modified (undoing a merge just rebuilds without it).
@@ -172,8 +176,10 @@ export function applyFixes(rows: StoredScrobble[], fixes: Fix[] | undefined): St
   const album = new Map<string, string>();
   const songAlbum = new Map<string, string>();
   const moved = new Map<string, Fix>();
+  const albumArtist = new Map<string, string>();
   for (const f of fixes) {
     if (f.k === 'song') moved.set(`${f.a}\0${f.from}`, f);
+    else if (f.k === 'album-artist') albumArtist.set(`${f.a}\0${f.t}`, f.to);
     else if (f.k === 'artist') artist.set(f.from, f.to);
     else if (f.k === 'track') track.set(`${f.a}\0${f.from}`, f.to);
     else if (f.k === 'album') album.set(`${f.a}\0${f.from}`, f.to);
@@ -207,11 +213,15 @@ export function applyFixes(rows: StoredScrobble[], fixes: Fix[] | undefined): St
     if (album.size && al) al = follow(album, `${a}\0${al.toLowerCase()}`, (x) => `${a}\0${x.toLowerCase()}`) ?? al;
     if (songAlbum.size) {
       const t = tr.toLowerCase();
-      al = follow(songAlbum, `${a}\0${t}\0${al.toLowerCase()}`, (x) => `${a}\0${t}\0${x.toLowerCase()}`) ?? al;
+      // (a song's own album, from its settings, whatever it was scrobbled from)
+      al = songAlbum.get(`${a}\0${t}\0${ANY_ALBUM}`) ?? follow(songAlbum, `${a}\0${t}\0${al.toLowerCase()}`, (x) => `${a}\0${t}\0${x.toLowerCase()}`) ?? al;
     }
-    if (ar === r.ar && tr === r.tr && al === r.al) out[i] = r;
+    // whose album it is, set from the song's settings (the song as it ends up named)
+    const aa = albumArtist.size && al ? (albumArtist.get(`${ar.toLowerCase()}\0${tr.toLowerCase()}`) ?? r.aa) : r.aa;
+    if (ar === r.ar && tr === r.tr && al === r.al && aa === r.aa) out[i] = r;
     else {
       const c: StoredScrobble = { ...r, ar, tr, al, orig: { ...(r.orig ?? { ar: r.ar, tr: r.tr, al: r.al }), merged: true } };
+      if (aa) c.aa = aa;
       if (al !== r.al) delete c.img; // the old release's cover doesn't belong to the new one
       out[i] = c;
     }

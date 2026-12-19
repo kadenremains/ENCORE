@@ -12,6 +12,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.3',
+    date: '2026-12-19',
+    title: 'Song settings',
+    notes: [
+      { text: 'Every song has its own settings now (“Song settings →” on its page): every artist, title and album Last.fm has it under, with plays and a link to each.' },
+      { text: 'Pick the album a song counts under (one it’s scrobbled on, another of the artist’s, any name, or none), and who that album is credited to.' },
+      { text: 'Count a song as another artist or title right from its settings, and undo it there.' },
+      { text: 'See every clean-up that changes a song: automatic tidy-ups, your rules and your merges. Undo a merge, or have a rule skip just that one song.' },
+    ],
+  },
+  {
     version: '3.2',
     date: '2026-12-14',
     title: 'Awards',

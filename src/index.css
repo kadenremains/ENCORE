@@ -4923,6 +4923,95 @@ kbd {
   gap: 12px;
 }
 
+/* ---------------- a song's settings ---------------- */
+.page-head.song-settings-head {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 16px;
+}
+.song-settings-head > div {
+  min-width: 0;
+}
+.song-settings-head > :first-child {
+  flex: none;
+}
+.song-ways {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.song-ways li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.song-way-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.song-now {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.song-credit {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.song-settings .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.song-settings .chip {
+  color: var(--text);
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.song-settings .chip.on {
+  border-color: var(--accent);
+}
+.song-cleanup-part + .song-cleanup-part {
+  margin-top: 16px;
+}
+.song-cleanup-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.song-cleanup-head a {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.song-fix-line {
+  display: block;
+}
+.mm-merged li.off .mm-merged-text b {
+  opacity: 0.55;
+}
+.song-skipped {
+  text-decoration: line-through;
+}
+
 /* ---------------- Settings → Rules: a plain list, and the pop-up editor ---------------- */
 .rule-rows {
   list-style: none;

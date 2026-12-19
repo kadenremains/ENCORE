@@ -10,6 +10,7 @@ export type Route =
   | { name: 'top'; kind: EntityKind }
   | { name: 'entity'; kind: EntityKind; artist: string; title: string }
   | { name: 'artistSettings'; artist: string }
+  | { name: 'songSettings'; artist: string; title: string }
   | { name: 'history'; view: 'scrobbles' | 'patterns' }
   | { name: 'records' }
   | { name: 'compare'; friend: string }
@@ -48,6 +49,7 @@ export function parseRoute(hash: string): Route {
       break;
     case 'album':
     case 'song':
+      if (a === 'song' && b && c && d === 'settings') return { name: 'songSettings', artist: dec(b), title: dec(c) };
       if (b && c) return { name: 'entity', kind: a === 'album' ? 'album' : 'track', artist: dec(b), title: dec(c) };
       break;
     case 'history':
@@ -87,6 +89,8 @@ export function routePath(r: Route): string {
       return r.kind === 'artist' ? '#/artists' : r.kind === 'album' ? '#/albums' : '#/songs';
     case 'artistSettings':
       return `#/artist/${enc(r.artist)}/settings`;
+    case 'songSettings':
+      return `#/song/${enc(r.artist)}/${enc(r.title)}/settings`;
     case 'entity':
       return r.kind === 'artist' ? `#/artist/${enc(r.artist)}` : `#/${r.kind === 'album' ? 'album' : 'song'}/${enc(r.artist)}/${enc(r.title)}`;
     case 'history':

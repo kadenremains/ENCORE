@@ -510,7 +510,7 @@ function Merged({ fixes, busy, onUndo }: { fixes: Fix[]; busy: boolean; onUndo: 
                   {f.k === 'song' && f.ta && <> by <b>{f.ta}</b></>}
                 </span>
                 <span className="muted small">
-                  {f.k === 'song' ? 'Artist in the song name' : (KIND_LABEL[kind] ?? 'Merge')}
+                  {f.g.startsWith('song-settings:') ? 'Song settings' : f.k === 'song' ? 'Artist in the song name' : (KIND_LABEL[kind] ?? 'Merge')}
                   {f.n ? ` · ${f.n}` : ''}
                 </span>
               </span>

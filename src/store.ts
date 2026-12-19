@@ -88,6 +88,10 @@ interface AppState {
   mergeArtist: (from: string, to: string) => Promise<void>;
   /** undo merges (by mismatch id), or all of them */
   undoMerges: (ids: string[] | 'all') => Promise<void>;
+  /** replace one group of merges with these (a song's own album / album artist, from its settings); [] removes it */
+  setFixGroup: (g: string, fixes: Fix[]) => Promise<void>;
+  /** leave one song (keys: each "artist\u0000song" it's scrobbled as, lowercase, as Last.fm has it) out of a rule, or put it back */
+  skipRuleFor: (ruleId: string, keys: string[], skip: boolean) => Promise<void>;
   /** count one song's plays as another artist and song (Clean up's "Artist in the song name"); replaces an earlier move of it */
   moveSong: (artist: string, song: string, toArtist: string, toSong: string) => Promise<void>;
   /** mark mismatches as fine, or bring every one back ('reset') */
@@ -168,11 +172,12 @@ const isFix = (f: unknown): f is Fix => {
   return (
     !!x &&
     typeof x === 'object' &&
-    ['artist', 'album', 'track', 'song-album', 'song'].includes(x.k) &&
+    ['artist', 'album', 'track', 'song-album', 'song', 'album-artist'].includes(x.k) &&
     typeof x.from === 'string' &&
     typeof x.to === 'string' &&
     typeof x.g === 'string' &&
-    (x.k !== 'song' || (typeof x.a === 'string' && typeof x.ta === 'string' && !!x.ta.trim() && !!x.to.trim()))
+    (x.k !== 'song' || (typeof x.a === 'string' && typeof x.ta === 'string' && !!x.ta.trim() && !!x.to.trim())) &&
+    (x.k !== 'album-artist' || (typeof x.a === 'string' && typeof x.t === 'string' && !!x.to.trim()))
   );
 };
 
@@ -218,6 +223,19 @@ type TrackCounts = Record<string, [number, number]>; // album key -> [songs on L
 
 /** The demo while it's still being saved in the background: rebuilds read this, not a half-saved history. */
 let unsavedDemo: StoredScrobble[] | null = null;
+
+/**
+ * The history with names tidied (as the rules see them), in time order: for a song's settings, which
+ * work out what each rule and merge does to it.
+ */
+export async function tidiedHistory(): Promise<StoredScrobble[]> {
+  const inMemory = unsavedDemo && useApp.getState().demo ? [...unsavedDemo] : null;
+  const withImports = !inMemory && getPrefs().importedPlays;
+  const [scrobbles, imported] = await Promise.all([inMemory ?? scrobbleStore.all(), withImports ? importedRows() : []]);
+  const rows = imported.length ? scrobbles.concat(imported) : scrobbles;
+  rows.sort((a, b) => a.ts - b.ts);
+  return tidyNames(rows);
+}
 
 async function loadLibraryFromDb(rowsInMemory?: StoredScrobble[]): Promise<Library> {
   const inMemory = rowsInMemory ?? (unsavedDemo && useApp.getState().demo ? [...unsavedDemo] : null);
@@ -594,6 +612,26 @@ export const useApp = create<AppState>((set, get) => ({
     const fix = songMoveFix(artist, song, toArtist, toSong);
     const keep = (p.fixes ?? []).filter((f) => f.g !== fix.g);
     await get().setAlbumPrefs({ ...p, fixes: [...keep, fix] });
+  },
+
+  setFixGroup: async (g, fixes) => {
+    const p = get().albumPrefs;
+    await get().setAlbumPrefs({ ...p, fixes: [...(p.fixes ?? []).filter((f) => f.g !== g), ...fixes] });
+  },
+
+  skipRuleFor: async (ruleId, keys, skip) => {
+    const p = get().albumPrefs;
+    const rules = (p.rules ?? []).map((r) => {
+      if (r.id !== ruleId) return r;
+      const list = new Set(r.skip ?? []);
+      for (const key of keys) {
+        if (skip) list.add(key);
+        else list.delete(key);
+      }
+      const { skip: _old, ...rest } = r;
+      return list.size ? { ...rest, skip: [...list] } : rest;
+    });
+    await get().setAlbumPrefs({ ...p, rules });
   },
 
   undoMerges: async (ids) => {

@@ -24,6 +24,7 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
 const Create = lazy(() => import('./views/Create').then((m) => ({ default: m.Create })));
 const Settings = lazy(() => import('./views/Settings').then((m) => ({ default: m.Settings })));
+const SongSettings = lazy(() => import('./views/SongSettings').then((m) => ({ default: m.SongSettings })));
 const ArtistSettings = lazy(() => import('./views/ArtistSettings').then((m) => ({ default: m.ArtistSettings })));
 const Compare = lazy(() => import('./views/Compare').then((m) => ({ default: m.Compare })));
 const FriendsPage = lazy(() => import('./views/Friends').then((m) => ({ default: m.Friends })));
@@ -137,6 +138,13 @@ function Main() {
       page = (
         <Suspense fallback={loading}>
           <ArtistSettings key={route.artist} artist={route.artist} />
+        </Suspense>
+      );
+      break;
+    case 'songSettings':
+      page = (
+        <Suspense fallback={loading}>
+          <SongSettings key={`${route.artist}\u0000${route.title}`} artist={route.artist} title={route.title} />
         </Suspense>
       );
       break;
