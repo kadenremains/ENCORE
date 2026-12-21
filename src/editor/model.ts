@@ -389,6 +389,8 @@ export interface Project {
   versus?: { friend: string };
   /** plays next to every pick (Picks blocks set to follow it); off unless turned on */
   showPlays?: boolean;
+  /** a tier list (opened on its own board, not in the slide editor; its one slide is a blank stand-in) */
+  tiers?: import('../lib/tiers').TierList;
 }
 
 /* ---------------- block factories ---------------- */
@@ -749,4 +751,10 @@ export function newProject(templateId = 'vault', range: RangeSpec = { preset: 't
     slides: t.build(format),
     avgTrackMinutes: getPrefs().minutesPerScrobble,
   };
+}
+
+/** A new tier list, kept as a project (so it's saved and synced like a wrapped). */
+export function newTierProject(name: string, tiers: import('../lib/tiers').TierList): Project {
+  const p = newProject('blank', tiers.range);
+  return { ...p, name, tiers };
 }

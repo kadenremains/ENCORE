@@ -11,6 +11,7 @@ export type Route =
   | { name: 'entity'; kind: EntityKind; artist: string; title: string }
   | { name: 'artistSettings'; artist: string }
   | { name: 'songSettings'; artist: string; title: string }
+  | { name: 'tiers'; id: string }
   | { name: 'history'; view: 'scrobbles' | 'patterns' }
   | { name: 'records' }
   | { name: 'compare'; friend: string }
@@ -73,6 +74,9 @@ export function parseRoute(hash: string): Route {
     case 'edit':
       if (b) return { name: 'edit', id: b };
       break;
+    case 'tiers':
+      if (b) return { name: 'tiers', id: b };
+      return { name: 'create' };
     case 'images': // old link to the Images page
       return { name: 'settings', tab: 'images' };
     case 'settings':
@@ -109,6 +113,8 @@ export function routePath(r: Route): string {
       return '#/create';
     case 'edit':
       return `#/edit/${r.id}`;
+    case 'tiers':
+      return `#/tiers/${r.id}`;
     case 'settings':
       if (r.q) return `#/settings/${r.tab}/${enc(r.q)}`;
       return r.tab === 'account' ? '#/settings' : `#/settings/${r.tab}`;

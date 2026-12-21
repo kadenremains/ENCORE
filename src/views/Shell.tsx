@@ -27,7 +27,7 @@ const TABS: { label: string; short: string; route: Route; match: (r: Route) => b
   { label: 'History', short: 'History', route: { name: 'history', view: 'scrobbles' }, match: (r) => r.name === 'history', icon: '▤' },
   { label: 'Records', short: 'Records', route: { name: 'records' }, match: (r) => r.name === 'records', icon: '★' },
   { label: 'Friends', short: 'Friends', route: { name: 'friends' }, match: (r) => r.name === 'friends' || r.name === 'friend' || r.name === 'friendEntity' || r.name === 'compare', icon: '⇄' },
-  { label: 'Create', short: 'Create', route: { name: 'create' }, match: (r) => r.name === 'create', icon: '✦' },
+  { label: 'Create', short: 'Create', route: { name: 'create' }, match: (r) => r.name === 'create' || r.name === 'tiers', icon: '✦' },
 ];
 
 // Friends (6) is reached from Overview on phones: the bottom bar stays at five

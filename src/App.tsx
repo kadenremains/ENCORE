@@ -22,6 +22,7 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 
 // loaded when first opened: Create and the wrapped editor (graphics renderer, image exporter) and Settings
 const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
+const TierBoard = lazy(() => import('./views/tiers/TierBoard').then((m) => ({ default: m.TierBoard })));
 const Create = lazy(() => import('./views/Create').then((m) => ({ default: m.Create })));
 const Settings = lazy(() => import('./views/Settings').then((m) => ({ default: m.Settings })));
 const SongSettings = lazy(() => import('./views/SongSettings').then((m) => ({ default: m.SongSettings })));
@@ -138,6 +139,13 @@ function Main() {
       page = (
         <Suspense fallback={loading}>
           <ArtistSettings key={route.artist} artist={route.artist} />
+        </Suspense>
+      );
+      break;
+    case 'tiers':
+      page = (
+        <Suspense fallback={loading}>
+          <TierBoard key={route.id} id={route.id} />
         </Suspense>
       );
       break;

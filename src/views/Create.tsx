@@ -7,13 +7,18 @@ import { useRangeStats } from './stats/useRangeStats';
 import { localChanged, markDeleted } from '../lib/changes';
 import { isRejected, lastPushedAt, startSignIn, useCloud } from '../lib/cloud';
 import { projectsDb } from '../lib/picStore';
+import { NewTierDialog } from './tiers/NewTierDialog';
+import { TierCard } from './tiers/TierCard';
 
 export function Create() {
   const exploreRange = useApp((s) => s.exploreRange);
   const lib = useApp((s) => s.lib)!;
   const username = useApp((s) => s.user?.name ?? s.username);
   const { label } = useRangeStats();
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [all, setProjects] = useState<Project[]>([]);
+  const [newTier, setNewTier] = useState(false);
+  const projects = all.filter((p) => !p.tiers);
+  const tierLists = all.filter((p) => p.tiers);
   const cloud = useCloud();
   // re-read on every render; useCloud() re-renders this after each sync
   const pushedAt = lastPushedAt();
@@ -62,6 +67,38 @@ export function Create() {
           })}
         </div>
       </section>
+
+      <section className="block">
+        <div className="block-head">
+          <h2>Tier lists</h2>
+          <span className="muted small">Rank your songs, albums and artists (or anything) into S, A, B…</span>
+        </div>
+        <div className="tier-cards">
+          <button className="tier-card tier-card-new" onClick={() => setNewTier(true)}>
+            <span className="tier-card-plus">+</span>
+            <span>New tier list</span>
+          </button>
+          {tierLists.map((p) => (
+            <TierCard
+              key={p.id}
+              project={p}
+              onDuplicate={async () => {
+                const copy = { ...structuredClone(p), id: uid(), name: `${p.name} copy`, updated: Date.now(), created: Date.now() };
+                await projectsDb.put(copy);
+                localChanged();
+                setProjects((ps) => [copy, ...ps]);
+              }}
+              onDelete={async () => {
+                if (!confirm(`Delete “${p.name}”?`)) return;
+                await projectsDb.delete(p.id);
+                markDeleted('project', p.id);
+                setProjects((ps) => ps.filter((x) => x.id !== p.id));
+              }}
+            />
+          ))}
+        </div>
+      </section>
+      {newTier && <NewTierDialog onClose={() => setNewTier(false)} />}
 
       <section className="block">
         <div className="block-head">

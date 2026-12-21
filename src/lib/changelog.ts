@@ -12,6 +12,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.4',
+    date: '2026-12-21',
+    title: 'Tier lists',
+    notes: [
+      { text: 'Make tier lists in Create (or “Make a tier list →” on Songs, Albums and Artists): start from your top 10, 25, 50, 100 or any number, from any time period, or from nothing, with S–F, S–D, 1–5 or Goated-to-trash rows.' },
+      { text: 'Drag items into rows (hold, then drag on a phone), or tap an item then a row. Keys work too: 1–9 for a row, 0 for unranked, arrows to move, Delete to remove, Ctrl+Z to undo.' },
+      { text: 'Add more any time: search your history, the next ones down your chart, anything typed in, or your own pictures. Rename, recolour, add, move and clear rows.' },
+      { text: 'Show the picture only, with the name, or with the name and artist; edit those texts or the picture per item; plays on each picture; three sizes.' },
+      { text: 'Rank one at a time, auto-tier by plays as a starting point, shuffle, and export it as a picture to share. Tier lists sync to your other devices.' },
+    ],
+  },
+  {
     version: '3.3',
     date: '2026-12-19',
     title: 'Song settings',

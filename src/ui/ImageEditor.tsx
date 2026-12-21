@@ -15,6 +15,8 @@ export interface EntityRef {
 export interface PickPictureMode {
   pic?: { src: string; zoom: number; x: number; y: number };
   onSave: (pic: { src: string; zoom: number; x: number; y: number } | null) => void;
+  /** no "use as their picture everywhere" (an uploaded item that isn't anyone's) */
+  onlyHere?: boolean;
 }
 
 /** Modal for replacing / cropping the artwork of one artist, album or song. */
@@ -235,7 +237,7 @@ export function ImageEditor({ entity, onClose, forPick }: { entity: EntityRef; o
               <Slider value={y} min={0} max={100} onChange={setY} suffix="%" />
             </Field>
             <p className="muted small">Tip: drag the image to reposition it.</p>
-            {forPick && (
+            {forPick && !forPick.onlyHere && (
               <label className="pick-everywhere">
                 <input type="checkbox" checked={everywhere} onChange={(e) => setEverywhere(e.target.checked)} />
                 <span>

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useRemembered } from '../../lib/pageMemory';
 import { useRangeStats } from './useRangeStats';
 import { KIND_LABEL, ledgerItems, fmtPct, pct } from './helpers';
@@ -14,7 +14,10 @@ import { getPrefs } from '../../lib/prefs';
 
 type Sort = 'plays' | 'climbing' | 'falling' | 'new' | 'recent';
 
+const NewTierDialog = lazy(() => import('../tiers/NewTierDialog').then((m) => ({ default: m.NewTierDialog })));
+
 export function TopView({ kind }: { kind: EntityKind }) {
+  const [tierOpen, setTierOpen] = useState(false);
   const { stats, prev, label, cmpLabel, lib } = useRangeStats();
   // remembered for this visit: back to the page brings them back
   const [q, setQ] = useRemembered('top:q', '');
@@ -69,6 +72,14 @@ export function TopView({ kind }: { kind: EntityKind }) {
           <div className="eyebrow">{label} · ranked by plays</div>
           <h1 className="page-title">{L.many}</h1>
         </div>
+        <button className="back tier-from-top" onClick={() => setTierOpen(true)}>
+          Make a tier list →
+        </button>
+        {tierOpen && (
+          <Suspense fallback={null}>
+            <NewTierDialog kind={kind} onClose={() => setTierOpen(false)} />
+          </Suspense>
+        )}
         <nav className="seg kind-seg">
           {(['artist', 'album', 'track'] as EntityKind[]).map((k) => (
             <a key={k} href={routePath({ name: 'top', kind: k })} aria-pressed={k === kind}>

@@ -40,7 +40,8 @@ export function Editor({ id }: { id: string }) {
 
   useEffect(() => {
     if (!id) return;
-    projectsDb.get(id).then((p) => (p ? load(takeVersusFilled(id) ?? p) : navigate({ name: 'create' })));
+    // (a tier list opens on its own board)
+    projectsDb.get(id).then((p) => (p?.tiers ? navigate({ name: 'tiers', id }) : p ? load(takeVersusFilled(id) ?? p) : navigate({ name: 'create' })));
   }, [id, load]);
 
   // on phones, jump to the edit tab when something is double-tapped
