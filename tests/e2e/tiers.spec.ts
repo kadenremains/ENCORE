@@ -116,7 +116,7 @@ test.describe('tier lists', () => {
 
     // add: search, the next ones from your top, a typed one
     await app.getByRole('button', { name: '+ Add', exact: true }).click();
-    await app.getByRole('button', { name: 'Artists' }).first().click();
+    await app.locator('.tier-add').getByRole('button', { name: 'Artists', exact: true }).click();
     await app.locator('.tier-found-row:not(:disabled)').first().click();
     await expect(app.locator('.tier-add-note')).toContainText('Added');
     await app.getByRole('button', { name: 'From your top' }).click();
@@ -129,11 +129,11 @@ test.describe('tier lists', () => {
     await app.getByRole('button', { name: 'Close' }).click();
     await expect(pool(app)).toHaveCount(17);
 
-    // display: picture only, plays on
-    await app.getByRole('button', { name: /Display/ }).click();
-    await app.getByRole('button', { name: 'Nothing' }).click();
+    // customize (beside the board on a computer): picture only, plays on
+    const side = app.locator('.tier-side');
+    await side.getByRole('button', { name: 'None' }).click();
     await expect(app.locator('.tier-cap')).toHaveCount(0);
-    await app.getByText('Show plays on each picture').click();
+    await side.locator('label.toggle', { hasText: /^Play counts$/ }).click();
     await expect(app.locator('.tier-plays').first()).toBeVisible();
 
     // one at a time
@@ -156,6 +156,52 @@ test.describe('tier lists', () => {
     await app.getByRole('button', { name: 'Make the picture' }).click();
     await expect(app.locator('.tier-export-preview')).toBeVisible({ timeout: 30_000 });
     await expect(app.getByRole('button', { name: /Download PNG/ })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('customize: tiers in the panel, text on the picture, what shows around the board, style', async ({ app, errors }) => {
+    test.skip(isPhone(app), 'the same panel on a phone (behind Customize); checked once on desktop');
+    await newList(app);
+    const side = app.locator('.tier-side');
+    // tiers: rename, recolour, text colour, add, move, delete, a preset
+    await side.getByLabel('Name of tier 1').fill('GOAT');
+    await expect(app.locator('.tier-label').first()).toHaveText('GOAT');
+    await side.locator('input[type=color]').first().fill('#123456');
+    await expect(app.locator('.tier-label').first()).toHaveCSS('background-color', 'rgb(18, 52, 86)');
+    await expect(app.locator('.tier-label').first()).toHaveCSS('color', 'rgb(255, 255, 255)'); // light text on a dark colour
+    await side.getByLabel('Text colour of tier 1').selectOption('#111111');
+    await expect(app.locator('.tier-label').first()).toHaveCSS('color', 'rgb(17, 17, 17)');
+    await side.getByRole('button', { name: '+ Add tier' }).click();
+    await expect(app.locator('.tier-row')).toHaveCount(7);
+    await side.getByLabel('Name of tier 7').fill('HALL OF FAME');
+    for (let i = 7; i > 1; i--) await side.getByLabel(`Move tier ${i} up`).click();
+    await expect(app.locator('.tier-label').first()).toHaveText('HALL OF FAME');
+    await side.getByLabel('Delete tier 1').click();
+    await expect(app.locator('.tier-row')).toHaveCount(6);
+    await side.locator('.tier-preset-select').selectOption('vibes');
+    await expect(app.locator('.tier-row')).toHaveCount(5);
+    await expect(app.locator('.tier-label').first()).toHaveText('GOATED');
+
+    // text on the bottom of the picture
+    await side.getByRole('button', { name: 'On the picture' }).click();
+    await expect(app.locator('.tier-pic .tier-cap.over').first()).toBeVisible();
+    // around the board: no time range, a description of your own, no title
+    await expect(app.locator('.tier-sub')).toContainText('Songs · ');
+    await side.locator('label.toggle', { hasText: /^Time range$/ }).click();
+    await expect(app.locator('.tier-sub')).toHaveText('Songs');
+    await side.getByLabel('Description', { exact: true }).last().fill('My rankings');
+    await expect(app.locator('.tier-sub')).toHaveText('My rankings');
+    await side.locator('label.toggle', { hasText: /^Title$/ }).click();
+    await expect(app.locator('.tier-title')).toHaveClass(/off/);
+    // a light board
+    await side.getByRole('button', { name: 'Light' }).click();
+    await expect(app.locator('.tier-board')).toHaveClass(/tb-light/);
+    // kept
+    await app.waitForTimeout(600);
+    await app.reload();
+    await expect(app.locator('.tier-sub')).toHaveText('My rankings');
+    await expect(app.locator('.tier-board')).toHaveClass(/tb-light/);
+    await expect(app.locator('.tier-label').first()).toHaveText('GOATED');
     expect(errors).toEqual([]);
   });
 

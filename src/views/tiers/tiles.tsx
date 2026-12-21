@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { EntityImg, OwnPicture, Placeholder, fmtNum } from '../../render/primitives';
+import { EntityImg, OwnPicture, Placeholder, fmtNum, shapeRadius } from '../../render/primitives';
 import type { ImageShape } from '../../editor/model';
 import { shownName, shownSub, type TierItem, type TierList, type TierSize } from '../../lib/tiers';
 
@@ -18,27 +18,35 @@ export function ItemPicture({ it, size, shape, style }: { it: TierItem; size: nu
   return <EntityImg kind={it.kind} name={it.name} artist={it.artist} size={size} shape={shape} style={style} />;
 }
 
-/** One item: its picture, plays on it if asked, and its name / artist under it. */
+/**
+ * One item: its picture, plays on it if asked, and its name / artist under it or on the bottom of
+ * the picture.
+ */
 export function Tile({ it, list, plays, size, scale = 1 }: { it: TierItem; list: TierList; plays?: number; size?: number; scale?: number }) {
   const px = (size ?? TILE_PX[list.size]) * scale;
   const shape = shapeFor(list, it);
   const sub = list.show === 'both' ? shownSub(it) : '';
+  const over = list.captionAt === 'over';
+  const font = Math.max(over ? 9 : 10, px * (over ? 0.12 : 0.135));
+  const caption =
+    list.show !== 'pic' ? (
+      <span className={`tier-cap ${over ? 'over' : ''}`} style={{ fontSize: font }}>
+        <span className="tier-cap-name">{shownName(it)}</span>
+        {sub && <span className="tier-cap-sub">{sub}</span>}
+      </span>
+    ) : null;
   return (
     <span className="tier-tile-inner" style={{ width: px }}>
-      <span className="tier-pic" style={{ width: px, height: px }}>
+      <span className={`tier-pic ${over && shape === 'circle' ? 'round' : ''}`} style={{ width: px, height: px, borderRadius: shapeRadius(shape, px) }}>
         <ItemPicture it={it} size={px} shape={shape} />
+        {over && caption}
         {list.plays && plays !== undefined && it.kind !== 'custom' && (
-          <span className="tier-plays" style={{ fontSize: Math.max(9, px * 0.13) }}>
+          <span className={`tier-plays ${over && caption ? 'top' : ''}`} style={{ fontSize: Math.max(9, px * 0.13) }}>
             {fmtNum(plays)}
           </span>
         )}
       </span>
-      {list.show !== 'pic' && (
-        <span className="tier-cap" style={{ fontSize: Math.max(10, px * 0.135) }}>
-          <span className="tier-cap-name">{shownName(it)}</span>
-          {sub && <span className="tier-cap-sub">{sub}</span>}
-        </span>
-      )}
+      {!over && caption}
     </span>
   );
 }

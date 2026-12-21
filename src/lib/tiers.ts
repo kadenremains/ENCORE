@@ -1,5 +1,5 @@
 import { findEntity, getStats, type Library } from './library';
-import { resolveRange } from './range';
+import { rangeLabel, resolveRange } from './range';
 import type { EntityKind, RangeSpec } from './types';
 
 /*
@@ -36,6 +36,8 @@ export interface Tier {
   id: string;
   label: string;
   color: string;
+  /** the label's text colour (unset: dark or light, whichever reads on the colour) */
+  textColor?: string;
   items: string[];
 }
 
@@ -43,6 +45,9 @@ export interface Tier {
 export type TierShow = 'pic' | 'name' | 'both';
 export type TierSize = 's' | 'm' | 'l';
 export type TierShape = 'square' | 'rounded' | 'round-artists';
+/** where an item's name and artist go: under its picture, or on the bottom of it */
+export type TierCaptionAt = 'below' | 'over';
+export type TierBoardStyle = 'dark' | 'black' | 'light';
 
 export interface TierList {
   tiers: Tier[];
@@ -56,8 +61,16 @@ export interface TierList {
   plays: boolean;
   /** what plays count, and where "Add top" picks from */
   range: RangeSpec;
-  /** under the title; unset = what it's made of and when ("Songs · This year") */
+  /** the description under the title (unset: what it's made of, "Songs") */
   subtitle?: string;
+  /** what's shown around the board (each on unless turned off) */
+  showTitle?: boolean;
+  showDesc?: boolean;
+  showRange?: boolean;
+  showFooter?: boolean;
+  captionAt?: TierCaptionAt;
+  labelWidth?: TierSize;
+  board?: TierBoardStyle;
   /** what the list started as (for the subtitle and the add panel) */
   kind: EntityKind;
 }
@@ -215,7 +228,15 @@ export function moveTier(list: TierList, tierId: string, by: -1 | 1): TierList {
   return { ...list, tiers };
 }
 
-export const editTier = (list: TierList, tierId: string, patch: Partial<Pick<Tier, 'label' | 'color'>>): TierList => ({ ...list, tiers: list.tiers.map((t) => (t.id === tierId ? { ...t, ...patch } : t)) });
+export const editTier = (list: TierList, tierId: string, patch: Partial<Pick<Tier, 'label' | 'color' | 'textColor'>>): TierList => ({
+  ...list,
+  tiers: list.tiers.map((t) => {
+    if (t.id !== tierId) return t;
+    const next = { ...t, ...patch };
+    if (next.textColor === undefined) delete next.textColor;
+    return next;
+  }),
+});
 
 /* ---------------- plays ---------------- */
 
@@ -282,7 +303,13 @@ export function sanitizeTierList(v: unknown): TierList | null {
   const keep = (ids: unknown) => (Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && !!items[id] && !seen.has(id) && !!seen.add(id)) : []);
   const tiers = x.tiers
     .filter((t): t is Tier => !!t && typeof t === 'object' && typeof t.id === 'string')
-    .map((t) => ({ id: t.id, label: typeof t.label === 'string' ? t.label : '', color: typeof t.color === 'string' ? t.color : TIER_COLORS[0], items: keep(t.items) }));
+    .map((t) => ({
+      id: t.id,
+      label: typeof t.label === 'string' ? t.label : '',
+      color: typeof t.color === 'string' ? t.color : TIER_COLORS[0],
+      ...(typeof t.textColor === 'string' ? { textColor: t.textColor } : {}),
+      items: keep(t.items),
+    }));
   const pool = keep(x.pool);
   // items in no row at all: back to unranked
   for (const id of Object.keys(items)) if (!seen.has(id)) pool.push(id);
@@ -296,6 +323,55 @@ export function sanitizeTierList(v: unknown): TierList | null {
     plays: x.plays === true,
     range: x.range && typeof x.range === 'object' ? x.range : { preset: 'all' },
     ...(typeof x.subtitle === 'string' ? { subtitle: x.subtitle } : {}),
+    ...(x.showTitle === false ? { showTitle: false } : {}),
+    ...(x.showDesc === false ? { showDesc: false } : {}),
+    ...(x.showRange === false ? { showRange: false } : {}),
+    ...(x.showFooter === false ? { showFooter: false } : {}),
+    ...(x.captionAt === 'over' ? { captionAt: 'over' as const } : {}),
+    ...(x.labelWidth === 's' || x.labelWidth === 'l' ? { labelWidth: x.labelWidth } : {}),
+    ...(x.board === 'black' || x.board === 'light' ? { board: x.board } : {}),
     kind: x.kind === 'artist' || x.kind === 'album' ? x.kind : 'track',
   };
+}
+
+/* ---------------- looks ---------------- */
+
+/** Dark text on a light colour, light text on a dark one. */
+export function readableOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return '#111111';
+  const n = parseInt(m[1], 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.25 ? '#111111' : '#ffffff';
+}
+
+export const labelColor = (t: Tier) => t.textColor ?? readableOn(t.color);
+
+/** The line under the title: the description and the time range, each only if it's shown. */
+export function headerLine(list: TierList, firstScrobble?: number): string {
+  const parts: string[] = [];
+  if (list.showDesc !== false) {
+    const d = list.subtitle ?? KIND_PLURAL[list.kind];
+    if (d.trim()) parts.push(d.trim());
+  }
+  if (list.showRange !== false) parts.push(rangeLabel(list.range, resolveRange(list.range), firstScrobble));
+  return parts.join(' · ');
+}
+
+/**
+ * The rows from a preset, keeping what's ranked: row 1 stays row 1 (with the preset's label and
+ * colour), new rows are added at the bottom, and the items of rows the preset doesn't have go back
+ * to unranked.
+ */
+export function applyPreset(list: TierList, preset: TierPreset): TierList {
+  const fresh = makeTiers(preset);
+  const tiers = fresh.map((t, i) => (list.tiers[i] ? { ...list.tiers[i], label: t.label, color: t.color, textColor: undefined } : t)).map((t) => {
+    const { textColor, ...rest } = t;
+    return textColor ? t : rest;
+  });
+  const dropped = list.tiers.slice(fresh.length).flatMap((t) => t.items);
+  return { ...list, tiers, pool: [...dropped, ...list.pool] };
 }

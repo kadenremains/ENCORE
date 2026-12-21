@@ -49,7 +49,7 @@ export function RankOne({ list, plays, commit, undo, canUndo, onClose }: { list:
               <div className="tier-rank-name">{shownName(it)}</div>
               <div className="muted">
                 {shownSub(it)}
-                {it.kind !== 'custom' && plays.has(it.id) && (
+                {list.plays && it.kind !== 'custom' && plays.has(it.id) && (
                   <>
                     {shownSub(it) ? ' · ' : ''}
                     {fmtNum(plays.get(it.id) ?? 0)} plays

@@ -5462,49 +5462,53 @@ button.rule-main {
 .btn.on {
   border-color: var(--accent);
 }
-.tier-display {
-  padding: 14px 16px;
-  margin-bottom: 12px;
+/* the board: its own colours (Dark / Black / Light), the same on screen and in the exported picture */
+.tb-dark {
+  --tb-bg: #0d0d0f;
+  --tb-row: #18181b;
+  --tb-line: #000;
+  --tb-pool: #121214;
+  --tb-text: #f1f1f1;
+  --tb-soft: #9a9aa3;
 }
-.tier-display-grid {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 10px 16px;
-  align-items: center;
+.tb-black {
+  --tb-bg: #000;
+  --tb-row: #000;
+  --tb-line: #262629;
+  --tb-pool: #050505;
+  --tb-text: #fff;
+  --tb-soft: #8d8d95;
 }
-.tier-display-grid .field-label {
-  margin: 0;
+.tb-light {
+  --tb-bg: #f3f2ef;
+  --tb-row: #ffffff;
+  --tb-line: #d6d4cf;
+  --tb-pool: #faf9f7;
+  --tb-text: #151515;
+  --tb-soft: #6b6b70;
 }
-@media (max-width: 640px) {
-  .tier-display-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-}
-
-/* the board: fixed colours, the same on screen and in the exported picture */
 .tier-board {
-  background: #0d0d0f;
-  border: 1px solid #000;
-  color: #f1f1f1;
+  background: var(--tb-bg);
+  border: 1px solid var(--tb-line);
+  color: var(--tb-text);
   user-select: none;
   -webkit-user-select: none;
 }
 .tier-row {
   display: flex;
   align-items: stretch;
-  border-bottom: 2px solid #000;
+  border-bottom: 2px solid var(--tb-line);
   min-height: calc(var(--tile) + 16px);
-  background: #18181b;
+  background: var(--tb-row);
 }
 .tier-label {
-  flex: 0 0 104px;
+  flex: 0 0 var(--label-w, 104px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 6px;
   border: 0;
-  border-right: 2px solid #000;
+  border-right: 2px solid var(--tb-line);
   color: #111;
   font-family: 'Inter Variable', system-ui, sans-serif;
   font-weight: 700;
@@ -5537,14 +5541,14 @@ button.tier-label:hover {
 .tier-row-edit {
   flex: 0 0 30px;
   border: 0;
-  border-left: 2px solid #000;
-  background: #101012;
-  color: #9a9aa3;
+  border-left: 2px solid var(--tb-line);
+  background: var(--tb-bg);
+  color: var(--tb-soft);
   font-size: 18px;
   cursor: pointer;
 }
 .tier-row-edit:hover {
-  color: #fff;
+  color: var(--tb-text);
 }
 .tier-add-row {
   display: block;
@@ -5552,19 +5556,19 @@ button.tier-label:hover {
   padding: 8px;
   background: transparent;
   border: 0;
-  color: #9a9aa3;
+  color: var(--tb-soft);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 .tier-add-row:hover {
-  color: #fff;
+  color: var(--tb-text);
 }
 .tier-pool {
   margin-top: 16px;
-  background: #121214;
-  border: 1px solid var(--line-2);
-  color: #f1f1f1;
+  background: var(--tb-pool);
+  border: 1px solid var(--tb-line);
+  color: var(--tb-text);
   min-height: calc(var(--tile) + 50px);
 }
 .tier-pool-head {
@@ -5647,6 +5651,30 @@ button.tier-label:hover {
 .tier-cap-sub {
   opacity: 0.65;
   -webkit-line-clamp: 1;
+}
+/* the text on the bottom of the picture */
+.tier-pic {
+  overflow: hidden;
+}
+.tier-cap.over {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18% 5% 5%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.55) 55%, transparent);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.tier-pic.round .tier-cap.over {
+  padding: 18% 16% 12%;
+}
+.tier-cap.over .tier-cap-name {
+  -webkit-line-clamp: 2;
+}
+.tier-plays.top {
+  bottom: auto;
+  top: 3px;
 }
 .tier-marker {
   width: 4px;
@@ -5753,9 +5781,6 @@ body.tier-dragging * {
   margin-left: auto;
 }
 @media (max-width: 640px) {
-  .tier-label {
-    flex-basis: 68px;
-  }
   .tier-row-edit {
     flex-basis: 24px;
   }
@@ -5951,8 +5976,8 @@ body.tier-dragging * {
 
 /* the exported picture */
 .tier-export {
-  background: #0d0d0f;
-  color: #f1f1f1;
+  background: var(--tb-bg);
+  color: var(--tb-text);
   padding: 36px 36px 22px;
   font-family: 'Inter Variable', system-ui, sans-serif;
 }
@@ -5970,16 +5995,11 @@ body.tier-dragging * {
   font-size: 18px;
   opacity: 0.6;
 }
-.tier-export .tier-label {
-  flex-basis: 150px;
-}
 .tier-export .tier-items {
   gap: 8px;
   padding: 8px;
 }
-.tier-export .tier-pool {
-  border-color: #2a2a2e;
-}
+
 .tier-export-foot {
   margin-top: 16px;
   font-size: 14px;
@@ -6123,4 +6143,174 @@ body.tier-dragging * {
 .tier-add .chip.on {
   border-color: var(--sel);
   background: rgba(159, 184, 255, 0.14);
+}
+
+.tier-sheet .chip {
+  color: var(--text);
+  cursor: pointer;
+  padding: 5px 10px;
+}
+.tier-sheet .chip.on {
+  border-color: var(--sel);
+  background: rgba(159, 184, 255, 0.14);
+}
+.tier-title.off {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.tier-sub {
+  color: var(--soft);
+  font-size: 14px;
+  margin-top: 2px;
+}
+.tier-count {
+  margin-left: auto;
+}
+
+/* the board with Customize beside it (a computer) or above it (a phone, when opened) */
+.tier-layout {
+  display: block;
+}
+.tier-main {
+  min-width: 0;
+}
+.tier-side {
+  display: none;
+}
+.tier-side-inline {
+  margin-bottom: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  padding: 4px 12px 12px;
+}
+@media (min-width: 1100px) {
+  .tier-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 20px;
+    align-items: start;
+  }
+  .tier-side {
+    display: block;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    border: 1px solid var(--line-2);
+    background: var(--panel);
+    padding: 4px 14px 14px;
+  }
+  .tier-customize-btn,
+  .tier-side-inline {
+    display: none;
+  }
+}
+.tier-side-head {
+  font-family: var(--disp);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  padding: 10px 0 2px;
+}
+.tier-custom .field-label {
+  display: block;
+  margin: 12px 0 6px;
+}
+.tier-custom .text-input {
+  width: 100%;
+}
+.tier-custom-toggle {
+  margin: 10px 0 4px;
+}
+.tier-custom .segmented {
+  flex-wrap: wrap;
+}
+.tier-edit-rows {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tier-edit-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 68px auto;
+  gap: 6px;
+  align-items: center;
+}
+.tier-edit-row .text-input,
+.tier-edit-row .select {
+  padding: 5px 7px;
+  font-size: 12px;
+  min-width: 0;
+}
+.tier-edit-color {
+  position: relative;
+  width: 34px;
+  height: 30px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.tier-edit-color input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.tier-edit-tools {
+  display: flex;
+  gap: 2px;
+}
+.tier-edit-tools .icon-btn {
+  padding: 2px 5px;
+}
+.tier-preset-select {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.tier-more {
+  position: relative;
+}
+.tier-more-menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.tier-more-menu button {
+  text-align: left;
+  padding: 8px 10px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tier-more-menu button:hover:not(:disabled) {
+  background: var(--panel-3);
+}
+.tier-more-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

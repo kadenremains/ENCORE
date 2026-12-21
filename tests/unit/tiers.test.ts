@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLibrary } from '../../src/lib/library';
-import { addItems, addTier, autoTier, clearTier, deleteTier, moveItem, moveTier, newItem, newTierList, nextTop, placeOf, playsOf, removeItem, resetAll, sanitizeTierList, shufflePool, TIER_PRESETS, topItems } from '../../src/lib/tiers';
+import { addItems, addTier, applyPreset, headerLine, labelColor, readableOn, editTier, autoTier, clearTier, deleteTier, moveItem, moveTier, newItem, newTierList, nextTop, placeOf, playsOf, removeItem, resetAll, sanitizeTierList, shufflePool, TIER_PRESETS, topItems } from '../../src/lib/tiers';
 import { play } from './helpers';
 
 const lib = () => {
@@ -92,5 +92,31 @@ describe('tier lists', () => {
     expect(fixed.tiers[0].items).toEqual([list.pool[0]]);
     expect(fixed.pool).toEqual([list.pool[1], list.pool[2]]);
     expect(sanitizeTierList({ nope: 1 })).toBeNull();
+  });
+
+  it('swaps in a preset’s tiers, keeping what’s ranked, the rest back to unranked', () => {
+    let list = newTierList('track', { preset: 'all' }, TIER_PRESETS[0], topItems(lib(), 'track', { preset: 'all' }, 3));
+    list = moveItem(list, list.pool[0], list.tiers[0].id);
+    list = moveItem(list, list.pool[0], list.tiers[5].id);
+    list = editTier(list, list.tiers[0].id, { textColor: '#ffffff' });
+    const five = applyPreset(list, TIER_PRESETS.find((p) => p.id === 'vibes')!);
+    expect(five.tiers.map((t) => t.label)).toEqual(['GOATED', 'HARD', 'SOLID', 'MID', 'TRASH']);
+    expect(five.tiers[0].items).toEqual(list.tiers[0].items);
+    expect(five.tiers[0].textColor).toBeUndefined();
+    expect(five.pool).toHaveLength(2);
+    expect(editTier(list, list.tiers[0].id, { textColor: undefined }).tiers[0]).not.toHaveProperty('textColor');
+  });
+
+  it('readable label text, and the line under the title from what is shown', () => {
+    expect(readableOn('#ffff7f')).toBe('#111111');
+    expect(readableOn('#123456')).toBe('#ffffff');
+    expect(labelColor({ id: 'a', label: 'S', color: '#123456', textColor: '#ff0000', items: [] })).toBe('#ff0000');
+    const list = newTierList('album', { preset: 'all' });
+    expect(headerLine(list)).toBe('Albums · All time');
+    expect(headerLine({ ...list, showRange: false })).toBe('Albums');
+    expect(headerLine({ ...list, subtitle: 'Mine', showRange: false })).toBe('Mine');
+    expect(headerLine({ ...list, showDesc: false, showRange: false })).toBe('');
+    const kept = sanitizeTierList(JSON.parse(JSON.stringify({ ...list, showRange: false, captionAt: 'over', board: 'light', labelWidth: 'l', showFooter: false, showTitle: false })))!;
+    expect([kept.showRange, kept.captionAt, kept.board, kept.labelWidth, kept.showFooter, kept.showTitle]).toEqual([false, 'over', 'light', 'l', false, false]);
   });
 });

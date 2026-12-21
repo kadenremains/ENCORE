@@ -144,7 +144,7 @@ export function TierMenu({
   tier: Tier;
   first: boolean;
   last: boolean;
-  onChange: (patch: Partial<Pick<Tier, 'label' | 'color'>>, merge?: string) => void;
+  onChange: (patch: Partial<Pick<Tier, 'label' | 'color' | 'textColor'>>, merge?: string) => void;
   onMove: (by: -1 | 1) => void;
   onAdd: (where: 'above' | 'below') => void;
   onClear: () => void;
@@ -171,6 +171,18 @@ export function TierMenu({
             <button key={c} className={`tier-swatch ${c === tier.color ? 'on' : ''}`} style={{ background: c }} onClick={() => onChange({ color: c })} aria-label={`Colour ${c}`} />
           ))}
           <ColorInput value={tier.color} onChange={(c) => c && onChange({ color: c }, `${tier.id}:color`)} />
+        </div>
+        <span className="field-label">Text colour</span>
+        <div className="row gap wrap">
+          {[
+            { v: undefined, l: 'Auto' },
+            { v: '#111111', l: 'Dark' },
+            { v: '#ffffff', l: 'Light' },
+          ].map((o) => (
+            <button key={o.l} className={`chip ${tier.textColor === o.v ? 'on' : ''}`} onClick={() => onChange({ textColor: o.v })}>
+              {o.l}
+            </button>
+          ))}
         </div>
         <div className="tier-menu-actions">
           <button className="btn small" disabled={first} onClick={() => onMove(-1)}>

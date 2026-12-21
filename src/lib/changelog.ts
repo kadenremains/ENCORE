@@ -12,6 +12,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.4.1',
+    date: '2026-12-21',
+    title: 'Tier lists, your way',
+    notes: [
+      { text: 'Customize, beside the board: every tier’s name, colour and text colour right in the list, move, add or delete tiers, switch to a preset’s tiers, and the labels’ width.' },
+      { text: 'Names and artists under the picture or on the bottom of it; play counts on or off.' },
+      { text: 'Show or hide the title, the description (write your own), the time range and the footer, and pick a dark, black or light board. What you see is what you export.' },
+    ],
+  },
+  {
     version: '3.4',
     date: '2026-12-21',
     title: 'Tier lists',
