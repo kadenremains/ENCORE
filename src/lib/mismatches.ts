@@ -75,12 +75,17 @@ export interface Fix {
   /** lowercase name being replaced ('' = no album, for song-album) */
   from: string;
   to: string;
-  /** album-artist: the song (lowercase); `to` is who its album is credited to */
+  /**
+   * album-artist: `to` is who an album is credited to: whatever album the song `t` is on, or, with
+   * an empty `t`, the album `from` for songs by `a`
+   */
   /** song: the artist it moves to, as you spelled it */
   ta?: string;
   /** the mismatch it came from (undo works per mismatch) */
   g: string;
   at: number;
+  /** album (from its settings): it's the same album under another name, so its cover stays with it */
+  pic?: boolean;
   /** for the list of merges: what it was about, and the replaced name as scrobbled */
   n?: string;
   fn?: string;
@@ -165,6 +170,9 @@ function trackTags(name: string): Tag[] {
 /** A song-album merge's `from` for "every album it's scrobbled from" (a song's own album, set in its settings). */
 export const ANY_ALBUM = '\u0001';
 
+/** Groups made on an album's settings page: its name and credit, applied after every other merge. */
+export const ALBUM_SETTINGS = 'album-settings:';
+
 /**
  * Apply your merges to the raw history. Returns new objects only for scrobbles that change, so the
  * stored history is never modified (undoing a merge just rebuilds without it).
@@ -176,12 +184,22 @@ export function applyFixes(rows: StoredScrobble[], fixes: Fix[] | undefined): St
   const album = new Map<string, string>();
   const songAlbum = new Map<string, string>();
   const moved = new Map<string, Fix>();
-  const albumArtist = new Map<string, string>();
+  const albumArtist = new Map<string, Fix>(); // by song
+  const credit = new Map<string, Fix>(); // by album
+  const renamed = new Map<string, string>(); // albums' names from their settings
+  const keepsPic = new Set<string>();
   for (const f of fixes) {
     if (f.k === 'song') moved.set(`${f.a}\0${f.from}`, f);
-    else if (f.k === 'album-artist') albumArtist.set(`${f.a}\0${f.t}`, f.to);
+    else if (f.k === 'album-artist') {
+      if (f.t) albumArtist.set(`${f.a}\0${f.t}`, f);
+      else credit.set(`${f.a}\0${f.from}`, f);
+    }
     else if (f.k === 'artist') artist.set(f.from, f.to);
     else if (f.k === 'track') track.set(`${f.a}\0${f.from}`, f.to);
+    else if (f.k === 'album' && f.g.startsWith(ALBUM_SETTINGS)) {
+      renamed.set(`${f.a}\0${f.from}`, f.to);
+      if (f.pic) keepsPic.add(`${f.a}\0${f.from}`);
+    }
     else if (f.k === 'album') album.set(`${f.a}\0${f.from}`, f.to);
     else songAlbum.set(`${f.a}\0${f.t}\0${f.from}`, f.to);
   }
@@ -216,13 +234,22 @@ export function applyFixes(rows: StoredScrobble[], fixes: Fix[] | undefined): St
       // (a song's own album, from its settings, whatever it was scrobbled from)
       al = songAlbum.get(`${a}\0${t}\0${ANY_ALBUM}`) ?? follow(songAlbum, `${a}\0${t}\0${al.toLowerCase()}`, (x) => `${a}\0${t}\0${x.toLowerCase()}`) ?? al;
     }
-    // whose album it is, set from the song's settings (the song as it ends up named)
-    const aa = albumArtist.size && al ? (albumArtist.get(`${ar.toLowerCase()}\0${tr.toLowerCase()}`) ?? r.aa) : r.aa;
+    // an album's own name (its settings) goes last, so every song that ended up on it follows
+    const pic = al === r.al && keepsPic.has(`${a}\0${al.toLowerCase()}`);
+    if (renamed.size && al) al = follow(renamed, `${a}\0${al.toLowerCase()}`, (x) => `${a}\0${x.toLowerCase()}`) ?? al;
+    // whose album it is, set from the song's settings or the album's (names as they end up): the newer one
+    let aa = r.aa;
+    if (al && (albumArtist.size || credit.size)) {
+      const bySong = albumArtist.get(`${a}\0${tr.toLowerCase()}`);
+      const byAlbum = credit.get(`${a}\0${al.toLowerCase()}`);
+      const set = bySong && byAlbum ? (byAlbum.at > bySong.at ? byAlbum : bySong) : (bySong ?? byAlbum);
+      if (set) aa = set.to;
+    }
     if (ar === r.ar && tr === r.tr && al === r.al && aa === r.aa) out[i] = r;
     else {
       const c: StoredScrobble = { ...r, ar, tr, al, orig: { ...(r.orig ?? { ar: r.ar, tr: r.tr, al: r.al }), merged: true } };
       if (aa) c.aa = aa;
-      if (al !== r.al) delete c.img; // the old release's cover doesn't belong to the new one
+      if (al !== r.al && !pic) delete c.img; // the old release's cover doesn't belong to the new one
       out[i] = c;
     }
   }

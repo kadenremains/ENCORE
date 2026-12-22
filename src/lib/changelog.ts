@@ -12,6 +12,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.5',
+    date: '2026-12-22',
+    title: 'Album settings',
+    notes: [
+      { text: 'Every album has its own settings now (“Album settings →” on its page): how Last.fm has it, and its cover.' },
+      { text: 'Rename an album or change its album artist, join it into another album, or don’t count it as an album at all. Every song on it goes along, and one Undo puts it back.' },
+      { text: 'Take songs off an album, put them back, or add several at once from the rest of your history.' },
+      { text: 'Every clean-up that changes the album in one list: undo a merge, or make a rule leave just this album’s name alone.' },
+      { text: 'Tier lists: “Export picture” now shows a live preview and lets you pick what goes on it: title, description, time range, your Last.fm username, “made with Encore” and what’s unranked. Those moved there from Customize.' },
+      { text: 'Tier lists: turning the time range off really takes it off. It was also part of the name new lists got (“Songs tier list · 2026”).' },
+    ],
+  },
+  {
     version: '3.4.1',
     date: '2026-12-21',
     title: 'Tier lists, your way',

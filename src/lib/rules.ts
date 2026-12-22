@@ -32,7 +32,10 @@ export interface Rule {
   on: boolean;
   /** set on a preset's rules */
   preset?: string;
-  /** songs this rule leaves alone ("artist\u0000song", lowercase, as Last.fm has them): from a song's settings */
+  /**
+   * What this rule leaves alone, lowercase and as Last.fm has it: songs ("artist\u0000song", from a
+   * song's settings) and albums' names ("artist\u0000\u0000album", from an album's settings)
+   */
   skip?: string[];
   at: number;
 }
@@ -102,7 +105,7 @@ interface Compiled {
   plain: boolean;
   artist?: string;
   stop: boolean;
-  /** songs it leaves alone (see Rule.skip) */
+  /** songs and albums' names it leaves alone (see Rule.skip) */
   skip?: Set<string>;
   id: string;
 }
@@ -146,7 +149,7 @@ function replaceIn(c: Compiled, name: string): string {
  * artist as it is at that point (after any rule above changed it). A rule set to stop shields the
  * names it changed from the rules below it. A rule never empties a name.
  */
-function runRules(list: Compiled[], start: Names, song?: string): Names {
+function runRules(list: Compiled[], start: Names, song?: string, album?: string): Names {
   const v = { ...start };
   const done = new Set<RuleField>();
   for (const c of list) {
@@ -154,6 +157,7 @@ function runRules(list: Compiled[], start: Names, song?: string): Names {
     if (song && c.skip?.has(song)) continue;
     for (const f of c.fields) {
       if (done.has(f) || !v[f]) continue;
+      if (f === 'album' && album && c.skip?.has(album)) continue;
       const next = replaceIn(c, v[f]);
       if (next === v[f]) continue;
       v[f] = next;
@@ -177,9 +181,10 @@ export function applyRules(rows: StoredScrobble[], rules: Rule[] | undefined): S
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const song = skips ? songKey(r) : undefined;
-    const key = `${r.ar}\u0000${r.tr}\u0000${r.al}${song ? `\u0000${song}` : ''}`;
+    const album = skips ? albumSkipKey(r) : undefined;
+    const key = `${r.ar}\u0000${r.tr}\u0000${r.al}${song ? `\u0000${song}\u0000${album}` : ''}`;
     let v = cache.get(key);
-    if (!v) cache.set(key, (v = runRules(list, { artist: r.ar, track: r.tr, album: r.al }, song)));
+    if (!v) cache.set(key, (v = runRules(list, { artist: r.ar, track: r.tr, album: r.al }, song, album)));
     if (v.artist === r.ar && v.album === r.al && v.track === r.tr) continue;
     out ??= rows.slice();
     out[i] = { ...r, ar: v.artist, al: v.album, tr: v.track, orig: r.orig ?? { ar: r.ar, tr: r.tr, al: r.al, merged: false } };
@@ -203,9 +208,10 @@ export function applyRulesAfterMerges(before: StoredScrobble[], merged: StoredSc
     const b = before[i];
     if (m === b) continue;
     const song = skips ? songKey(m) : undefined;
-    const key = `${m.ar}\u0000${m.tr}\u0000${m.al}${song ? `\u0000${song}` : ''}`;
+    const album = skips ? albumSkipKey(m) : undefined;
+    const key = `${m.ar}\u0000${m.tr}\u0000${m.al}${song ? `\u0000${song}\u0000${album}` : ''}`;
     let v = cache.get(key);
-    if (!v) cache.set(key, (v = runRules(list, { artist: m.ar, track: m.tr, album: m.al }, song)));
+    if (!v) cache.set(key, (v = runRules(list, { artist: m.ar, track: m.tr, album: m.al }, song, album)));
     const ar = m.ar !== b.ar ? v.artist : m.ar;
     const tr = m.tr !== b.tr ? v.track : m.tr;
     const al = m.al !== b.al ? v.album : m.al;
@@ -219,32 +225,35 @@ export function applyRulesAfterMerges(before: StoredScrobble[], merged: StoredSc
 /** A play's song as Last.fm has it ("artist\u0000song", lowercase): what Rule.skip lists. */
 export const songKey = (r: Pick<StoredScrobble, 'ar' | 'tr' | 'orig'>) => `${(r.orig ?? r).ar.toLowerCase()}\u0000${(r.orig ?? r).tr.toLowerCase()}`;
 
+/** A play's album as Last.fm has it, for Rule.skip ('' without an album). An empty song in the middle keeps it apart from songs. */
+export const albumSkipKey = (r: Pick<StoredScrobble, 'ar' | 'al' | 'orig'>) => ((r.orig ?? r).al ? `${(r.orig ?? r).ar.toLowerCase()}\u0000\u0000${(r.orig ?? r).al.toLowerCase()}` : '');
+
 export interface RuleHit {
   id: string;
   field: RuleField;
   from: string;
   to: string;
-  /** left alone for this song (from its settings) */
-  skipped: boolean;
+  /** left alone: this whole song (from its settings), or its album's name (from the album's settings) */
+  skipped?: 'song' | 'album';
 }
 
 /**
  * Which rules change these names (one way a song comes in), in order, with what each one does. A rule
  * this song is left out of is listed too (what it would do), marked skipped.
  */
-export function rulesFor(rules: Rule[] | undefined, start: Names, song: string): RuleHit[] {
+export function rulesFor(rules: Rule[] | undefined, start: Names, song: string, album = ''): RuleHit[] {
   const list = compile(rules);
   const hits: RuleHit[] = [];
   const v = { ...start };
   const done = new Set<RuleField>();
   for (const c of list) {
     if (c.artist && c.artist !== v.artist.toLowerCase()) continue;
-    const skipped = !!c.skip?.has(song);
     for (const f of c.fields) {
       if (done.has(f) || !v[f]) continue;
       const next = replaceIn(c, v[f]);
       if (next === v[f]) continue;
-      hits.push({ id: c.id, field: f, from: v[f], to: next, skipped });
+      const skipped = c.skip?.has(song) ? 'song' : f === 'album' && album && c.skip?.has(album) ? 'album' : undefined;
+      hits.push({ id: c.id, field: f, from: v[f], to: next, ...(skipped ? { skipped } : {}) });
       if (skipped) continue;
       v[f] = next;
       if (c.stop) done.add(f);

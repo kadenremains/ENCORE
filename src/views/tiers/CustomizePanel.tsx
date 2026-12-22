@@ -1,5 +1,5 @@
 import { RangePicker, Section, Segmented, Toggle } from '../../ui/controls';
-import { KIND_PLURAL, TIER_PRESETS, addTier, applyPreset, deleteTier, editTier, labelColor, moveTier, type Tier, type TierList } from '../../lib/tiers';
+import { TIER_PRESETS, addTier, applyPreset, deleteTier, editTier, labelColor, moveTier, type Tier, type TierList } from '../../lib/tiers';
 
 type Commit = (next: TierList, merge?: string) => void;
 
@@ -11,8 +11,8 @@ const TEXT_OPTS = [
 ];
 
 /**
- * Everything about how a tier list looks, in parts: its tiers, its items, what's around the board
- * (title, description, time range, footer), and the board itself. The board shows it as exported.
+ * How a tier list looks and counts, in parts: its tiers, its items, its time range and the board.
+ * What else goes on the picture (title, description, your name…) is picked when it's exported.
  */
 export function CustomizePanel({ list, commit }: { list: TierList; commit: Commit }) {
   const set = (patch: Partial<TierList>, merge?: string) => commit({ ...list, ...patch }, merge);
@@ -109,32 +109,9 @@ export function CustomizePanel({ list, commit }: { list: TierList; commit: Commi
         </div>
       </Section>
 
-      <Section title="Around the board">
-        <div className="tier-custom-toggle">
-          <Toggle value={list.showTitle !== false} onChange={(v) => set({ showTitle: v ? undefined : false })} label="Title" />
-        </div>
-        <div className="tier-custom-toggle">
-          <Toggle value={list.showDesc !== false} onChange={(v) => set({ showDesc: v ? undefined : false })} label="Description" />
-        </div>
-        {list.showDesc !== false && (
-          <input
-            className="text-input"
-            value={list.subtitle ?? ''}
-            placeholder={KIND_PLURAL[list.kind]}
-            onChange={(e) => set({ subtitle: e.target.value || undefined }, 'subtitle')}
-            aria-label="Description"
-            maxLength={160}
-          />
-        )}
-        <div className="tier-custom-toggle">
-          <Toggle value={list.showRange !== false} onChange={(v) => set({ showRange: v ? undefined : false })} label="Time range" />
-        </div>
-        <div className="tier-custom-toggle">
-          <Toggle value={list.showFooter !== false} onChange={(v) => set({ showFooter: v ? undefined : false })} label="Footer (your name, made with Encore)" />
-        </div>
-        <label className="field-label">Time range</label>
+      <Section title="Time range">
         <RangePicker value={list.range} onChange={(r) => set({ range: r })} gaps={false} />
-        <p className="muted small">What play counts are for, and where “From your top” adds from{list.showRange === false ? '. Not shown on the list.' : '.'}</p>
+        <p className="muted small">What play counts are for, and where “From your top” adds from.</p>
       </Section>
 
       <Section title="Board">

@@ -22,7 +22,7 @@ function ago(t: number | null) {
 const TABS: { label: string; short: string; route: Route; match: (r: Route) => boolean; icon: string }[] = [
   { label: 'Overview', short: 'Overview', route: { name: 'overview' }, match: (r) => r.name === 'overview', icon: '◐' },
   { label: 'Artists', short: 'Charts', route: { name: 'top', kind: 'artist' }, match: (r) => ((r.name === 'top' || r.name === 'entity') && r.kind === 'artist') || r.name === 'artistSettings', icon: '≡' },
-  { label: 'Albums', short: 'Albums', route: { name: 'top', kind: 'album' }, match: (r) => (r.name === 'top' || r.name === 'entity') && r.kind === 'album', icon: '▣' },
+  { label: 'Albums', short: 'Albums', route: { name: 'top', kind: 'album' }, match: (r) => ((r.name === 'top' || r.name === 'entity') && r.kind === 'album') || r.name === 'albumSettings', icon: '▣' },
   { label: 'Songs', short: 'Songs', route: { name: 'top', kind: 'track' }, match: (r) => ((r.name === 'top' || r.name === 'entity') && r.kind === 'track') || r.name === 'songSettings', icon: '♪' },
   { label: 'History', short: 'History', route: { name: 'history', view: 'scrobbles' }, match: (r) => r.name === 'history', icon: '▤' },
   { label: 'Records', short: 'Records', route: { name: 'records' }, match: (r) => r.name === 'records', icon: '★' },
@@ -56,7 +56,7 @@ export function Shell({ route, children, showRange = true }: { route: Route; chi
   const cloud = useCloud();
   const dot = cloud.token ? (cloud.status === 'syncing' || cloud.privacy === 'setup' ? 'busy' : cloud.status === 'error' || cloud.error || cloud.privacy === 'locked' ? 'err' : cloud.dirty ? 'dirty' : 'ok') : '';
   const [hideErr, setHideErr] = useState<string | null>(null);
-  const isChartTab = (r: Route) => (r.name === 'top' || r.name === 'entity');
+  const isChartTab = (r: Route) => ['top', 'entity', 'artistSettings', 'albumSettings', 'songSettings'].includes(r.name);
 
   return (
     <div className="shell">

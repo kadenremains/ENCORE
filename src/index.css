@@ -6006,9 +6006,26 @@ body.tier-dragging * {
   opacity: 0.5;
   text-align: right;
 }
-.tier-export-modal .toggle,
 .tier-export-modal > .row {
-  margin-bottom: 12px;
+  position: sticky;
+  bottom: -22px;
+  margin: 8px -22px -22px;
+  padding: 12px 22px 22px;
+  background: var(--panel);
+}
+.tier-export-live {
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+}
+.tier-export-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 16px;
+  margin-top: 8px;
+}
+.tier-export-desc {
+  width: 100%;
+  margin-top: 10px;
 }
 .tier-export-preview {
   display: block;
@@ -6153,10 +6170,6 @@ body.tier-dragging * {
 .tier-sheet .chip.on {
   border-color: var(--sel);
   background: rgba(159, 184, 255, 0.14);
-}
-.tier-title.off {
-  opacity: 0.4;
-  text-decoration: line-through;
 }
 .tier-sub {
   color: var(--soft);
@@ -6313,4 +6326,14 @@ body.tier-dragging * {
 .tier-more-menu button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* ---------------- an album's settings (the rest is shared with a song's) ---------------- */
+.album-part {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.album-songs a {
+  color: var(--text);
 }

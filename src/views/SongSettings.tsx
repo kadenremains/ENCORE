@@ -1,33 +1,14 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { tidiedHistory, useApp } from '../store';
 import { entityPath, routePath } from '../router';
 import { findEntity, type Library } from '../lib/library';
-import { ANY_ALBUM, KIND_LABEL, lastfmLibraryUrl, lastfmPageUrl, type Fix, type MismatchKind } from '../lib/mismatches';
-import { keysOfPlays, moveSongFixes, songAlbumArtistGroup, songAlbumGroup, songReport, type MergeUse, type RuleUse, type SongReport } from '../lib/songSettings';
-import type { Rule, RuleField } from '../lib/rules';
-import { EntityImg, fmtNum } from '../render/primitives';
-import { formatDate } from '../lib/fmt';
-
-const plural = (n: number, w: string) => `${fmtNum(n)} ${w}${n === 1 ? '' : 's'}`;
-const FIELD: Record<RuleField, string> = { artist: 'artist', track: 'title', album: 'album' };
-const day = (ts: number) => formatDate(new Date(ts * 1000), { day: 'numeric', month: 'short', year: 'numeric' });
-
-function Group({ title, desc, children }: { title: string; desc?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="panel-box settings-group">
-      <div className="panel-box-head">
-        <h3>{title}</h3>
-      </div>
-      {desc && <p className="muted small settings-desc">{desc}</p>}
-      {children}
-    </section>
-  );
-}
+import { ANY_ALBUM, lastfmLibraryUrl, lastfmPageUrl } from '../lib/mismatches';
+import { keysOfPlays, moveSongFixes, songAlbumArtistGroup, songAlbumGroup, songReport, type SongReport } from '../lib/songSettings';
+import { EntityImg } from '../render/primitives';
+import { Cleanups, Group, day, plural } from './settingsParts';
 
 /** What a song's own settings' merges share (when made, and what Clean up's list calls them). */
 const fixBase = (artist: string, title: string) => ({ a: artist.toLowerCase(), t: title.toLowerCase(), at: Date.now(), n: `${title} · ${artist}` });
-
-const Name = ({ s }: { s: string }) => (s ? <>“{s}”</> : <i>no album</i>);
 
 /** The song's plays in the library: Last.fm's names for each, and the albums they count under now. */
 function playsOf(lib: Library, idx: number) {
@@ -117,6 +98,8 @@ export function SongSettings({ artist, title }: { artist: string; title: string 
   const track = lib.tracks[idx];
   const name = track.name;
   const by = lib.artists[track.artist].name;
+  const onAlbum = song.albums.find((a) => a.name && !a.single);
+  const albumHref = onAlbum && routePath({ name: 'albumSettings', artist: onAlbum.by, title: onAlbum.name });
   return (
     <div className="page song-settings">
       <a className="back" href={entityPath('track', name, by)}>
@@ -137,9 +120,18 @@ export function SongSettings({ artist, title }: { artist: string; title: string 
       ) : (
         <>
           <OnLastfm report={report} />
-          <AlbumSection lib={lib} artist={by} title={name} albums={song.albums} report={report} />
+          <AlbumSection lib={lib} artist={by} title={name} albums={song.albums} report={report} albumHref={albumHref} />
           <MoveSection lib={lib} artist={by} title={name} report={report} />
-          <Cleanups report={report} rules={rules ?? []} title={name} />
+          <Cleanups
+            of="song"
+            name={name}
+            tidy={report.ways.flatMap((w) => w.tidy)}
+            uses={report.rules}
+            merges={report.merges}
+            rules={rules ?? []}
+            skipKeys={report.keys}
+            albumSettings={albumHref}
+          />
         </>
       )}
     </div>
@@ -177,7 +169,7 @@ function OnLastfm({ report }: { report: SongReport }) {
 
 /* ---------------- album ---------------- */
 
-function AlbumSection({ lib, artist, title, albums, report }: { lib: Library; artist: string; title: string; albums: { name: string; by: string; plays: number; single: boolean }[]; report: SongReport }) {
+function AlbumSection({ lib, artist, title, albums, report, albumHref }: { lib: Library; artist: string; title: string; albums: { name: string; by: string; plays: number; single: boolean }[]; report: SongReport; albumHref?: string }) {
   const fixes = useApp((s) => s.albumPrefs.fixes);
   const setFixGroup = useApp((s) => s.setFixGroup);
   const g = songAlbumGroup(artist, title);
@@ -245,6 +237,12 @@ function AlbumSection({ lib, artist, title, albums, report }: { lib: Library; ar
           </span>
         ))}
         {own ? <span className="muted"> · set here</span> : <span className="muted"> · as scrobbled</span>}
+        {albumHref && (
+          <>
+            {' '}
+            · <a href={albumHref}>Album settings</a>
+          </>
+        )}
       </div>
       <form
         className="merge-form"
@@ -402,176 +400,5 @@ function MoveSection({ lib, artist, title, report }: { lib: Library; artist: str
         </button>
       </form>
     </Group>
-  );
-}
-
-/* ---------------- clean-ups ---------------- */
-
-function fixText(f: Fix): ReactNode {
-  switch (f.k) {
-    case 'artist':
-      return (
-        <>
-          Artist <Name s={f.fn ?? f.from} /> → <b>{f.to}</b>
-        </>
-      );
-    case 'track':
-      return (
-        <>
-          Title <Name s={f.fn ?? f.from} /> → <b>{f.to}</b>
-        </>
-      );
-    case 'album':
-      return (
-        <>
-          Album <Name s={f.fn ?? f.from} /> → {f.to ? <b>{f.to}</b> : <i>no album</i>}
-        </>
-      );
-    case 'song':
-      return (
-        <>
-          <Name s={f.fn ?? f.from} /> → <b>{f.to}</b> by <b>{f.ta}</b>
-        </>
-      );
-    case 'album-artist':
-      return (
-        <>
-          Album credited to <b>{f.to}</b>
-        </>
-      );
-    default:
-      return f.from === ANY_ALBUM ? (
-        <>Album → {f.to ? <b>{f.to}</b> : <i>no album</i>}</>
-      ) : (
-        <>
-          Album <Name s={f.fn ?? f.from} /> → {f.to ? <b>{f.to}</b> : <i>no album</i>}
-        </>
-      );
-  }
-}
-
-function mergeLabel(m: MergeUse): string {
-  const f = m.fixes[0];
-  if (m.g.startsWith('song-settings:')) return 'Set on this page';
-  if (f.k === 'song') return m.g.startsWith('artist-in-song:') ? 'Artist and title' : 'Moved';
-  if (f.k === 'artist') return m.g.includes(':manual:') ? 'Artist merge (artist settings): every song by them' : 'Artist merge: every song by them';
-  const kind = m.g.slice(0, m.g.indexOf(':')) as MismatchKind;
-  const base = KIND_LABEL[kind] ?? 'Merge';
-  return f.k === 'album' ? `${base}: every song on it` : `${base} (Clean up)`;
-}
-
-function Cleanups({ report, rules, title }: { report: SongReport; rules: Rule[]; title: string }) {
-  const undoMerges = useApp((s) => s.undoMerges);
-  const skipRuleFor = useApp((s) => s.skipRuleFor);
-  const [busy, setBusy] = useState(false);
-  const run = async (fn: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-    }
-  };
-  const tidy = report.ways.flatMap((w) => w.tidy.map((t) => ({ ...t, plays: w.plays })));
-  const tidyList = [...new Map(tidy.map((t) => [`${t.field}\u0000${t.from}\u0000${t.to}`, t])).values()];
-  const ruleById = new Map(rules.map((r) => [r.id, r]));
-  const nothing = !report.merges.length && !report.rules.length && !tidyList.length;
-  return (
-    <Group title="Clean-ups on this song" desc="Everything that changes how Encore shows this song, in the order it happens. Your Last.fm history stays as it is.">
-      {nothing && <p className="muted small">Nothing changes this song: Encore shows it exactly as Last.fm has it.</p>}
-
-      {!!tidyList.length && (
-        <div className="song-cleanup-part">
-          <h4 className="song-cleanup-head">Tidied automatically</h4>
-          <ol className="mm-merged">
-            {tidyList.map((t, i) => (
-              <li key={i}>
-                <span className="mm-merged-text">
-                  <span className="small">
-                    {FIELD[t.field][0].toUpperCase() + FIELD[t.field].slice(1)} <Name s={t.from} /> → <b>{t.to}</b>
-                  </span>
-                  <span className="muted small">
-                    {t.kind === 'capitals' ? 'Spellings that only differ in capitals or spaces are joined (the newest one is used)' : 'Codes left in the name are decoded'}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-
-      {!!report.rules.length && (
-        <div className="song-cleanup-part">
-          <h4 className="song-cleanup-head">
-            Your rules <a className="small" href={routePath({ name: 'settings', tab: 'rules' })}>Edit rules</a>
-          </h4>
-          <ol className="mm-merged">
-            {report.rules.map((u) => (
-              <RuleRow key={u.id} use={u} rule={ruleById.get(u.id)} title={title} busy={busy} onSkip={(skip) => run(() => skipRuleFor(u.id, report.keys, skip))} />
-            ))}
-          </ol>
-        </div>
-      )}
-
-      {!!report.merges.length && (
-        <div className="song-cleanup-part">
-          <h4 className="song-cleanup-head">Merges</h4>
-          <ol className="mm-merged">
-            {report.merges.map((m) => {
-              const wide = m.fixes[0].k === 'artist' || m.fixes[0].k === 'album' || m.fixes.length > 1;
-              return (
-                <li key={m.g}>
-                  <span className="mm-merged-text">
-                    <span className="small">
-                      {m.fixes.slice(0, 4).map((f, i) => (
-                        <span key={i} className="song-fix-line">
-                          {fixText(f)}
-                        </span>
-                      ))}
-                      {m.fixes.length > 4 && <span className="muted"> +{m.fixes.length - 4} more</span>}
-                    </span>
-                    <span className="muted small">
-                      {mergeLabel(m)} · {plural(m.plays, 'play')} of this song
-                    </span>
-                  </span>
-                  <button
-                    className="mini-btn"
-                    disabled={busy}
-                    onClick={() => {
-                      if (wide && !confirm('This merge covers more than this song. Undo it everywhere?')) return;
-                      void run(() => undoMerges([m.g]));
-                    }}
-                  >
-                    Undo
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      )}
-    </Group>
-  );
-}
-
-function RuleRow({ use, rule, title, busy, onSkip }: { use: RuleUse; rule: Rule | undefined; title: string; busy: boolean; onSkip: (skip: boolean) => void }) {
-  const label = rule?.name || (rule ? `${rule.find} → ${rule.replace || '(nothing)'}` : 'A rule');
-  return (
-    <li className={use.skipped ? 'off' : ''}>
-      <span className="mm-merged-text">
-        <span className="small">
-          <b>{label}</b>
-        </span>
-        {use.changes.map((c, i) => (
-          <span key={i} className={`small ${use.skipped ? 'muted song-skipped' : ''}`}>
-            {FIELD[c.field][0].toUpperCase() + FIELD[c.field].slice(1)} <Name s={c.from} /> → <Name s={c.to} />
-          </span>
-        ))}
-        <span className="muted small">{use.skipped ? `Left out for “${title}”` : plural(use.plays, 'play')}</span>
-      </span>
-      <button className="mini-btn" disabled={busy} onClick={() => onSkip(!use.skipped)}>
-        {use.skipped ? 'Use on this song' : 'Skip this song'}
-      </button>
-    </li>
   );
 }

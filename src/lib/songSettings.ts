@@ -1,6 +1,6 @@
 import type { StoredScrobble } from './types';
 import { applyFixes, type Fix } from './mismatches';
-import { applyRules, rulesFor, songKey, type Rule, type RuleField } from './rules';
+import { albumSkipKey, applyRules, rulesFor, songKey, type Rule, type RuleField } from './rules';
 import { songMoveFix, songMoveId } from './artistInSong';
 
 /**
@@ -23,22 +23,29 @@ export interface SongWay {
   /** latest play (unix seconds) */
   last: number;
   /** what Encore tidied in it before anything else, per field */
-  tidy: { field: RuleField; from: string; to: string; kind: TidyKind }[];
+  tidy: Tidied[];
+}
+
+export interface Tidied {
+  field: RuleField;
+  from: string;
+  to: string;
+  kind: TidyKind;
 }
 
 export interface RuleUse {
   id: string;
-  /** what it does, once per distinct change */
-  changes: { field: RuleField; from: string; to: string }[];
+  /** what it does, once per distinct change (off: left alone from the other page, the album's settings on a song's and the other way round) */
+  changes: { field: RuleField; from: string; to: string; off?: boolean }[];
   plays: number;
-  /** this song is left out of it */
+  /** this song (or album) is left out of it */
   skipped: boolean;
 }
 
 export interface MergeUse {
   g: string;
   fixes: Fix[];
-  /** plays of this song it changes */
+  /** plays of this song (or album) it changes */
   plays: number;
 }
 
@@ -68,41 +75,59 @@ export function songReport(rows: StoredScrobble[], keys: Set<string>, rules: Rul
     const o = r.orig ?? r;
     const k = `${o.ar}\u0000${o.tr}\u0000${o.al}`;
     let w = ways.get(k);
-    if (!w) {
-      const tidy: SongWay['tidy'] = [];
-      for (const f of ['ar', 'tr', 'al'] as const)
-        if (o[f] !== r[f]) tidy.push({ field: FIELD_OF[f], from: o[f], to: r[f], kind: fold(o[f]) === fold(r[f]) ? 'capitals' : 'decoded' });
-      ways.set(k, (w = { ar: o.ar, tr: o.tr, al: o.al, plays: 0, last: 0, tidy }));
-    }
+    if (!w) ways.set(k, (w = { ar: o.ar, tr: o.tr, al: o.al, plays: 0, last: 0, tidy: tidiedIn(r, ['ar', 'tr', 'al']) }));
     w.plays++;
     if (r.ts > w.last) w.last = r.ts;
   }
 
-  // the rules, per distinct (tidied) combination
-  const ruleUse = new Map<string, RuleUse>();
+  const ruled = applyRules(mine, rules);
+  return {
+    ways: [...ways.values()].sort((a, b) => b.plays - a.plays),
+    rules: ruleUses(mine, rules, 'song'),
+    merges: mergeUses(ruled, fixes ?? [], (a, b) => a.ar !== b.ar || a.tr !== b.tr || a.al !== b.al || a.aa !== b.aa),
+    keys: [...keys],
+    ruled: [...new Map(ruled.map((r) => [`${r.ar.toLowerCase()}\u0000${r.tr.toLowerCase()}`, { ar: r.ar, tr: r.tr }])).values()],
+  };
+}
+
+/** What tidying (capitals, decoding) changed in a play's names. */
+export function tidiedIn(r: StoredScrobble, fields: ('ar' | 'tr' | 'al')[]): Tidied[] {
+  const o = r.orig;
+  if (!o) return [];
+  return fields.filter((f) => o[f] !== r[f]).map((f) => ({ field: FIELD_OF[f], from: o[f], to: r[f], kind: fold(o[f]) === fold(r[f]) ? 'capitals' : 'decoded' }));
+}
+
+/** The rules that change these (tidied) plays: a song's (any name), or an album's (its name and artist). */
+export function ruleUses(mine: StoredScrobble[], rules: Rule[] | undefined, of: 'song' | 'album'): RuleUse[] {
+  const uses = new Map<string, RuleUse>();
+  // per distinct (tidied) combination
   const combos = new Map<string, { r: StoredScrobble; plays: number }>();
   for (const r of mine) {
-    const k = `${r.ar}\u0000${r.tr}\u0000${r.al}\u0000${songKey(r)}`;
+    const k = `${r.ar}\u0000${r.tr}\u0000${r.al}\u0000${songKey(r)}\u0000${albumSkipKey(r)}`;
     const c = combos.get(k);
     if (c) c.plays++;
     else combos.set(k, { r, plays: 1 });
   }
   for (const { r, plays } of combos.values()) {
     const seen = new Set<string>();
-    for (const h of rulesFor(rules, { artist: r.ar, track: r.tr, album: r.al }, songKey(r))) {
-      let u = ruleUse.get(h.id);
-      if (!u) ruleUse.set(h.id, (u = { id: h.id, changes: [], plays: 0, skipped: h.skipped }));
-      if (!u.changes.some((c) => c.field === h.field && c.from === h.from && c.to === h.to)) u.changes.push({ field: h.field, from: h.from, to: h.to });
+    for (const h of rulesFor(rules, { artist: r.ar, track: r.tr, album: r.al }, songKey(r), albumSkipKey(r))) {
+      if (of === 'album' && h.field === 'track') continue;
+      let u = uses.get(h.id);
+      if (!u) uses.set(h.id, (u = { id: h.id, changes: [], plays: 0, skipped: false }));
+      if (h.skipped === of) u.skipped = true;
+      const off = !!h.skipped && h.skipped !== of;
+      if (!u.changes.some((c) => c.field === h.field && c.from === h.from && c.to === h.to && !!c.off === off)) u.changes.push({ field: h.field, from: h.from, to: h.to, ...(off ? { off } : {}) });
       if (!seen.has(h.id)) {
         seen.add(h.id);
         u.plays += plays;
       }
     }
   }
+  return [...uses.values()];
+}
 
-  // the merges: which groups change this song's plays (what it comes out as without each one)
-  const ruled = applyRules(mine, rules);
-  const all = fixes ?? [];
+/** The merge groups that change these plays (names after the rules): what each comes out as without the group. */
+export function mergeUses(ruled: StoredScrobble[], all: Fix[], differs: (a: StoredScrobble, b: StoredScrobble) => boolean): MergeUse[] {
   const merged = applyFixes(ruled, all);
   const names = new Set<string>();
   for (const list of [ruled, merged]) for (const r of list) names.add(r.ar.toLowerCase());
@@ -115,22 +140,10 @@ export function songReport(rows: StoredScrobble[], keys: Set<string>, rules: Rul
   for (const g of groups) {
     const without = applyFixes(ruled, all.filter((f) => f.g !== g));
     let plays = 0;
-    for (let i = 0; i < merged.length; i++) {
-      const a = merged[i];
-      const b = without[i];
-      if (a.ar !== b.ar || a.tr !== b.tr || a.al !== b.al || a.aa !== b.aa) plays++;
-    }
+    for (let i = 0; i < merged.length; i++) if (differs(merged[i], without[i])) plays++;
     if (plays) merges.push({ g, fixes: all.filter((f) => f.g === g), plays });
   }
-  merges.sort((a, b) => b.plays - a.plays);
-
-  return {
-    ways: [...ways.values()].sort((a, b) => b.plays - a.plays),
-    rules: [...ruleUse.values()],
-    merges,
-    keys: [...keys],
-    ruled: [...new Map(ruled.map((r) => [`${r.ar.toLowerCase()}\u0000${r.tr.toLowerCase()}`, { ar: r.ar, tr: r.tr }])).values()],
-  };
+  return merges.sort((a, b) => b.plays - a.plays);
 }
 
 /** The song's keys as Last.fm has it, from the library's plays of it (their Last.fm names where they differ). */

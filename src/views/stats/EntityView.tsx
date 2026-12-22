@@ -99,6 +99,12 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
               Artist settings →
             </a>
           )}
+          {kind === 'album' && !scope && (
+            // its own settings: name and album artist, its songs, and the clean-ups that change it
+            <a className="back" href={routePath({ name: 'albumSettings', artist: artistName, title: name })}>
+              Album settings →
+            </a>
+          )}
           {kind === 'track' && !scope && (
             // its own settings: album, artist and title, and the clean-ups that change it
             <a className="back" href={routePath({ name: 'songSettings', artist: artistName, title: name })}>

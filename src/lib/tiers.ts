@@ -63,11 +63,14 @@ export interface TierList {
   range: RangeSpec;
   /** the description under the title (unset: what it's made of, "Songs") */
   subtitle?: string;
-  /** what's shown around the board (each on unless turned off) */
+  /** what the exported picture includes, picked when you make it (each on unless turned off) */
   showTitle?: boolean;
   showDesc?: boolean;
   showRange?: boolean;
-  showFooter?: boolean;
+  showUser?: boolean;
+  showMadeWith?: boolean;
+  /** the picture has what's unranked too (off unless turned on) */
+  showPool?: boolean;
   captionAt?: TierCaptionAt;
   labelWidth?: TierSize;
   board?: TierBoardStyle;
@@ -326,7 +329,10 @@ export function sanitizeTierList(v: unknown): TierList | null {
     ...(x.showTitle === false ? { showTitle: false } : {}),
     ...(x.showDesc === false ? { showDesc: false } : {}),
     ...(x.showRange === false ? { showRange: false } : {}),
-    ...(x.showFooter === false ? { showFooter: false } : {}),
+    // (one switch for both, in lists from before 3.5)
+    ...(x.showUser === false || (x as { showFooter?: boolean }).showFooter === false ? { showUser: false } : {}),
+    ...(x.showMadeWith === false || (x as { showFooter?: boolean }).showFooter === false ? { showMadeWith: false } : {}),
+    ...(x.showPool === true ? { showPool: true } : {}),
     ...(x.captionAt === 'over' ? { captionAt: 'over' as const } : {}),
     ...(x.labelWidth === 's' || x.labelWidth === 'l' ? { labelWidth: x.labelWidth } : {}),
     ...(x.board === 'black' || x.board === 'light' ? { board: x.board } : {}),
@@ -350,6 +356,12 @@ export function readableOn(hex: string): string {
 
 export const labelColor = (t: Tier) => t.textColor ?? readableOn(t.color);
 
+/**
+ * A list's name without the time range new ones used to get in it ("Songs tier list · 2026"): the
+ * range has its own line, which can be turned off.
+ */
+export const plainName = (name: string) => name.replace(/^((?:Songs|Albums|Artists) tier list) · .+$/, '$1');
+
 /** The line under the title: the description and the time range, each only if it's shown. */
 export function headerLine(list: TierList, firstScrobble?: number): string {
   const parts: string[] = [];
@@ -360,6 +372,9 @@ export function headerLine(list: TierList, firstScrobble?: number): string {
   if (list.showRange !== false) parts.push(rangeLabel(list.range, resolveRange(list.range), firstScrobble));
   return parts.join(' · ');
 }
+
+/** The line at the bottom of the picture: whose list it is, and what made it, each only if it's shown. */
+export const footerLine = (list: TierList, username?: string): string => [list.showUser !== false && username, list.showMadeWith !== false && 'made with Encore'].filter(Boolean).join(' · ');
 
 /**
  * The rows from a preset, keeping what's ranked: row 1 stays row 1 (with the preset's label and

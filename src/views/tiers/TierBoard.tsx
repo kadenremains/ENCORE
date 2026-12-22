@@ -18,6 +18,8 @@ import { deliverFiles, renderNodeToBlob, slugify } from "../../lib/export";
 import type { Library } from "../../lib/library";
 import {
   addTier,
+  KIND_PLURAL,
+  footerLine,
   headerLine,
   labelColor,
   autoTier,
@@ -27,6 +29,7 @@ import {
   moveItem,
   moveTier,
   placeOf,
+  plainName,
   playsOf,
   removeItem,
   resetAll,
@@ -98,7 +101,7 @@ export function TierBoard({ id }: { id: string }) {
         if (!p || !list) return setProject(null);
         if (!fresh && p.updated <= savedAt.current) return;
         savedAt.current = p.updated;
-        setProject(p);
+        setProject({ ...p, name: plainName(p.name) });
         setHist({ past: [], now: list, future: [] });
       });
     void load(true);
@@ -349,16 +352,11 @@ export function TierBoard({ id }: { id: string }) {
         <div className="tier-main">
           <div className="tier-head">
             <input
-              className={`tier-title ${list.showTitle === false ? "off" : ""}`}
+              className="tier-title"
               value={name}
               onChange={(e) => setName(e.target.value)}
               aria-label="Tier list name"
               maxLength={120}
-              title={
-                list.showTitle === false
-                  ? "Hidden on the list (Customize)"
-                  : undefined
-              }
             />
             {subtitleOf(list, lib) && (
               <div className="tier-sub">{subtitleOf(list, lib)}</div>
@@ -658,6 +656,7 @@ export function TierBoard({ id }: { id: string }) {
           lib={lib}
           username={username}
           plays={plays}
+          commit={commit}
           onClose={() => setExporting(false)}
         />
       )}
@@ -789,14 +788,14 @@ export const TierPicture = forwardRef<
     name: string;
     subtitle: string;
     plays: Map<string, number>;
-    withPool: boolean;
     username?: string;
   }
 >(function TierPicture(
-  { list, name, subtitle, plays, withPool, username },
+  { list, name, subtitle, plays, username },
   ref,
 ) {
   const scale = 1.3;
+  const footer = footerLine(list, username);
   const tile = (itemId: string) => {
     const it = list.items[itemId];
     return it ? (
@@ -839,20 +838,58 @@ export const TierPicture = forwardRef<
           </div>
         ))}
       </div>
-      {withPool && !!list.pool.length && (
+      {list.showPool && !!list.pool.length && (
         <div className={`tier-pool static ${boardClass(list)}`}>
           <div className="tier-pool-head">Unranked</div>
           <div className="tier-items">{list.pool.map(tile)}</div>
         </div>
       )}
-      {list.showFooter !== false && (
-        <div className="tier-export-foot">
-          {username ? `${username} · ` : ""}made with Encore
-        </div>
-      )}
+      {footer && <div className="tier-export-foot">{footer}</div>}
     </div>
   );
 });
+
+/** The picture as it'll come out, scaled down to fit (it's this same one that gets exported, full size). */
+function LivePicture({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 0.4, height: 0 });
+  useEffect(() => {
+    const measure = () => {
+      if (!box.current || !inner.current) return;
+      // all of it, so what's at the bottom shows too: a tall one gets smaller
+      const height = inner.current.offsetHeight;
+      const scale = Math.min(
+        box.current.clientWidth / EXPORT_W,
+        (window.innerHeight * 0.4) / Math.max(1, height),
+      );
+      setFit({ scale, height: height * scale });
+    };
+    const ro = new ResizeObserver(measure);
+    if (box.current) ro.observe(box.current);
+    if (inner.current) ro.observe(inner.current);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div className="tier-export-live" role="img" aria-label="Preview">
+      <div ref={box} style={{ height: fit.height, overflow: "hidden" }}>
+        <div
+          ref={inner}
+          inert
+          style={{
+            width: EXPORT_W,
+            transform: `scale(${fit.scale})`,
+            transformOrigin: "0 0",
+            marginLeft: `calc((100% - ${EXPORT_W * fit.scale}px) / 2)`,
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ExportDialog({
   list,
@@ -860,16 +897,19 @@ function ExportDialog({
   lib,
   username,
   plays,
+  commit,
   onClose,
 }: {
   list: TierList;
   name: string;
   lib: Library;
+  commit: (next: TierList, merge?: string) => void;
   username: string;
   plays: Map<string, number>;
   onClose: () => void;
 }) {
-  const [withPool, setWithPool] = useState(false);
+  const set = (patch: Partial<TierList>, merge?: string) =>
+    commit({ ...list, ...patch }, merge);
   const [busy, setBusy] = useState<string | null>(null);
   const [file, setFile] = useState<{ url: string; file: File } | null>(null);
   const node = useRef<HTMLDivElement>(null);
@@ -913,11 +953,65 @@ function ExportDialog({
         </div>
         {!file ? (
           <>
-            <Toggle
-              value={withPool}
-              onChange={setWithPool}
-              label={`Include unranked (${list.pool.length})`}
-            />
+            <LivePicture>
+              <TierPicture
+                ref={node}
+                list={list}
+                name={name}
+                subtitle={subtitleOf(list, lib)}
+                plays={plays}
+                username={username}
+              />
+            </LivePicture>
+            <div className="field-label">On the picture</div>
+            <div className="tier-export-opts">
+              <Toggle
+                value={list.showTitle !== false}
+                onChange={(v) => set({ showTitle: v ? undefined : false })}
+                label="Title"
+              />
+              <Toggle
+                value={list.showRange !== false}
+                onChange={(v) => set({ showRange: v ? undefined : false })}
+                label="Time range"
+              />
+              {username && (
+                <Toggle
+                  value={list.showUser !== false}
+                  onChange={(v) => set({ showUser: v ? undefined : false })}
+                  label={`Last.fm username (${username})`}
+                />
+              )}
+              <Toggle
+                value={list.showMadeWith !== false}
+                onChange={(v) => set({ showMadeWith: v ? undefined : false })}
+                label="“made with Encore”"
+              />
+              {!!list.pool.length && (
+                <Toggle
+                  value={!!list.showPool}
+                  onChange={(v) => set({ showPool: v || undefined })}
+                  label={`Unranked (${list.pool.length})`}
+                />
+              )}
+              <Toggle
+                value={list.showDesc !== false}
+                onChange={(v) => set({ showDesc: v ? undefined : false })}
+                label="Description"
+              />
+            </div>
+            {list.showDesc !== false && (
+              <input
+                className="text-input tier-export-desc"
+                value={list.subtitle ?? ""}
+                placeholder={KIND_PLURAL[list.kind]}
+                onChange={(e) =>
+                  set({ subtitle: e.target.value || undefined }, "subtitle")
+                }
+                aria-label="Description"
+                maxLength={160}
+              />
+            )}
             <div className="row gap">
               <button
                 className="btn primary"
@@ -958,19 +1052,6 @@ function ExportDialog({
           </p>
         )}
       </div>
-      {!file && (
-        <div className="offscreen" aria-hidden>
-          <TierPicture
-            ref={node}
-            list={list}
-            name={name}
-            subtitle={subtitleOf(list, lib)}
-            plays={plays}
-            withPool={withPool}
-            username={username}
-          />
-        </div>
-      )}
     </div>
   );
 }

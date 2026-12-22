@@ -5,7 +5,7 @@ import { useApp } from '../store';
 import { usePrefs } from '../lib/prefs';
 import { EntityImg, fmtNum } from '../render/primitives';
 import { entityPath, routePath } from '../router';
-import { KIND_LABEL, TAG_LABEL, isObviousSingle, lastfmLibraryUrl, matchesSearch, type Fix, type Mismatch, type MismatchKind, type Variant } from '../lib/mismatches';
+import { ALBUM_SETTINGS, KIND_LABEL, TAG_LABEL, isObviousSingle, lastfmLibraryUrl, matchesSearch, type Fix, type Mismatch, type MismatchKind, type Variant } from '../lib/mismatches';
 import type { EntityKind } from '../lib/types';
 import { nameDiff, type NameDiff } from '../lib/nameDiff';
 import { findArtistInSong, songsWithPlays, type ArtistInSong } from '../lib/artistInSong';
@@ -494,23 +494,27 @@ function Merged({ fixes, busy, onUndo }: { fixes: Fix[]; busy: boolean; onUndo: 
       <p className="muted small settings-desc">Only Encore counts these as one; your Last.fm history is unchanged. Merges sync to your other devices.</p>
       <ol className="mm-merged">
         {groups.slice(0, limit).map((g) => {
-          const f = g[0];
+          // (an album's settings: its new name, and who it's credited to)
+          const renames = g.filter((x) => x.k !== 'album-artist');
+          const credit = g.find((x) => x.k === 'album-artist');
+          const f = renames[0] ?? g[0];
           const kind = f.g.slice(0, f.g.indexOf(':')) as MismatchKind;
           return (
             <li key={f.g}>
               <span className="mm-merged-text">
                 <span className="small">
-                  {g.map((x) => x.fn ?? x.from).map((n, i) => (
+                  {(renames.length ? renames : g.slice(0, 1)).map((x) => x.fn ?? x.from).map((n, i) => (
                     <span key={i}>
                       {i > 0 && ', '}
                       {n || <i>No album</i>}
                     </span>
                   ))}{' '}
-                  → <b>{f.to}</b>
+                  → {f.to ? <b>{f.to}</b> : <i>No album</i>}
                   {f.k === 'song' && f.ta && <> by <b>{f.ta}</b></>}
+                  {!!renames.length && credit && <> by <b>{credit.to}</b></>}
                 </span>
                 <span className="muted small">
-                  {f.g.startsWith('song-settings:') ? 'Song settings' : f.k === 'song' ? 'Artist in the song name' : (KIND_LABEL[kind] ?? 'Merge')}
+                  {f.g.startsWith('song-settings:') ? 'Song settings' : f.g.startsWith(ALBUM_SETTINGS) ? 'Album settings' : f.k === 'song' ? 'Artist in the song name' : (KIND_LABEL[kind] ?? 'Merge')}
                   {f.n ? ` · ${f.n}` : ''}
                 </span>
               </span>

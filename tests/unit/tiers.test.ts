@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLibrary } from '../../src/lib/library';
-import { addItems, addTier, applyPreset, headerLine, labelColor, readableOn, editTier, autoTier, clearTier, deleteTier, moveItem, moveTier, newItem, newTierList, nextTop, placeOf, playsOf, removeItem, resetAll, sanitizeTierList, shufflePool, TIER_PRESETS, topItems } from '../../src/lib/tiers';
+import { addItems, addTier, applyPreset, footerLine, headerLine, labelColor, readableOn, editTier, autoTier, clearTier, deleteTier, moveItem, moveTier, newItem, newTierList, nextTop, placeOf, plainName, playsOf, removeItem, resetAll, sanitizeTierList, shufflePool, TIER_PRESETS, topItems } from '../../src/lib/tiers';
 import { play } from './helpers';
 
 const lib = () => {
@@ -116,7 +116,17 @@ describe('tier lists', () => {
     expect(headerLine({ ...list, showRange: false })).toBe('Albums');
     expect(headerLine({ ...list, subtitle: 'Mine', showRange: false })).toBe('Mine');
     expect(headerLine({ ...list, showDesc: false, showRange: false })).toBe('');
-    const kept = sanitizeTierList(JSON.parse(JSON.stringify({ ...list, showRange: false, captionAt: 'over', board: 'light', labelWidth: 'l', showFooter: false, showTitle: false })))!;
-    expect([kept.showRange, kept.captionAt, kept.board, kept.labelWidth, kept.showFooter, kept.showTitle]).toEqual([false, 'over', 'light', 'l', false, false]);
+    // the bottom of the picture: your name and "made with Encore" on their own switches
+    expect(footerLine(list, 'me')).toBe('me · made with Encore');
+    expect(footerLine({ ...list, showUser: false }, 'me')).toBe('made with Encore');
+    expect(footerLine({ ...list, showMadeWith: false }, 'me')).toBe('me');
+    expect(footerLine({ ...list, showMadeWith: false })).toBe('');
+    // a list from when one switch covered both
+    expect(footerLine(sanitizeTierList({ ...list, showFooter: false })!, 'me')).toBe('');
+    const kept = sanitizeTierList(JSON.parse(JSON.stringify({ ...list, showRange: false, captionAt: 'over', board: 'light', labelWidth: 'l', showUser: false, showPool: true, showTitle: false })))!;
+    expect([kept.showRange, kept.captionAt, kept.board, kept.labelWidth, kept.showUser, kept.showMadeWith, kept.showPool, kept.showTitle]).toEqual([false, 'over', 'light', 'l', false, undefined, true, false]);
+    // the time range isn't part of a name Encore gave
+    expect(plainName('Songs tier list · 2026')).toBe('Songs tier list');
+    expect(plainName('Best of · 2026')).toBe('Best of · 2026');
   });
 });

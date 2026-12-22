@@ -25,6 +25,7 @@ const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Edi
 const TierBoard = lazy(() => import('./views/tiers/TierBoard').then((m) => ({ default: m.TierBoard })));
 const Create = lazy(() => import('./views/Create').then((m) => ({ default: m.Create })));
 const Settings = lazy(() => import('./views/Settings').then((m) => ({ default: m.Settings })));
+const AlbumSettings = lazy(() => import('./views/AlbumSettings').then((m) => ({ default: m.AlbumSettings })));
 const SongSettings = lazy(() => import('./views/SongSettings').then((m) => ({ default: m.SongSettings })));
 const ArtistSettings = lazy(() => import('./views/ArtistSettings').then((m) => ({ default: m.ArtistSettings })));
 const Compare = lazy(() => import('./views/Compare').then((m) => ({ default: m.Compare })));
@@ -149,6 +150,13 @@ function Main() {
         </Suspense>
       );
       break;
+    case 'albumSettings':
+      page = (
+        <Suspense fallback={loading}>
+          <AlbumSettings key={`${route.artist}\u0000${route.title}`} artist={route.artist} title={route.title} />
+        </Suspense>
+      );
+      break;
     case 'songSettings':
       page = (
         <Suspense fallback={loading}>
@@ -208,7 +216,7 @@ function Main() {
       page = <Overview />;
   }
   return (
-    <Shell route={route} showRange={route.name !== 'records' && route.name !== 'settings'}>
+    <Shell route={route} showRange={!['records', 'settings', 'tiers'].includes(route.name)}>
       {/* a page that fails shows an error in its place; the menu and other pages keep working */}
       <ErrorBoundary where={route.name} resetKey={JSON.stringify(route)}>
         {page}

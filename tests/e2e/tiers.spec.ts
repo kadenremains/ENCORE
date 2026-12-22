@@ -185,17 +185,35 @@ test.describe('tier lists', () => {
     // text on the bottom of the picture
     await side.getByRole('button', { name: 'On the picture' }).click();
     await expect(app.locator('.tier-pic .tier-cap.over').first()).toBeVisible();
-    // around the board: no time range, a description of your own, no title
-    await expect(app.locator('.tier-sub')).toContainText('Songs · ');
-    await side.locator('label.toggle', { hasText: /^Time range$/ }).click();
-    await expect(app.locator('.tier-sub')).toHaveText('Songs');
-    await side.getByLabel('Description', { exact: true }).last().fill('My rankings');
-    await expect(app.locator('.tier-sub')).toHaveText('My rankings');
-    await side.locator('label.toggle', { hasText: /^Title$/ }).click();
-    await expect(app.locator('.tier-title')).toHaveClass(/off/);
     // a light board
     await side.getByRole('button', { name: 'Light' }).click();
     await expect(app.locator('.tier-board')).toHaveClass(/tb-light/);
+
+    // what goes on the picture, picked before making it, in a live preview
+    await expect(app.locator('.tier-sub')).toContainText('Songs · ');
+    await app.getByRole('button', { name: 'Export picture' }).click();
+    const box = app.locator('.tier-export-modal');
+    const pic = box.locator('.tier-export');
+    const flip = (name: RegExp) => box.locator('label.toggle', { hasText: name }).click();
+    await expect(pic.locator('.tier-export-title')).toHaveText('Songs tier list'); // no time range in the name
+    await flip(/^Title$/);
+    await expect(pic.locator('.tier-export-title')).toHaveCount(0);
+    await flip(/^Time range$/);
+    await expect(pic.locator('.tier-export-sub')).toHaveText('Songs');
+    await box.getByLabel('Description', { exact: true }).last().fill('My rankings');
+    await expect(pic.locator('.tier-export-sub')).toHaveText('My rankings');
+    await expect(pic.locator('.tier-export-foot')).toHaveText('demo · made with Encore');
+    await flip(/^Last.fm username/);
+    await expect(pic.locator('.tier-export-foot')).toHaveText('made with Encore');
+    await flip(/made with Encore/);
+    await expect(pic.locator('.tier-export-foot')).toHaveCount(0);
+    await flip(/^Unranked/);
+    await expect(pic.locator('.tier-pool')).toBeVisible();
+    await box.getByRole('button', { name: 'Make the picture' }).click();
+    await expect(app.locator('.tier-export-preview')).toBeVisible({ timeout: 30_000 });
+    // full size, not the size it's previewed at
+    expect(await app.locator('.tier-export-preview').evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(2400);
+    await box.getByRole('button', { name: 'Close' }).click();
     // kept
     await app.waitForTimeout(600);
     await app.reload();

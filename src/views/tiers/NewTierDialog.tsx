@@ -5,7 +5,6 @@ import { newTierProject } from '../../editor/model';
 import { projectsDb } from '../../lib/picStore';
 import { localChanged } from '../../lib/changes';
 import { navigate } from '../../router';
-import { rangeLabel, resolveRange } from '../../lib/range';
 import { KIND_PLURAL, TIER_PRESETS, makeTiers, newTierList, topItems, type TierPreset } from '../../lib/tiers';
 import type { Library } from '../../lib/library';
 import type { EntityKind, RangeSpec } from '../../lib/types';
@@ -21,8 +20,7 @@ const STARTS = [10, 25, 50, 100];
 export async function createTierList(lib: Library, opts: { kind: EntityKind; range: RangeSpec; count: number; preset: TierPreset; name?: string }) {
   const items = opts.count ? topItems(lib, opts.kind, opts.range, opts.count) : [];
   const list = newTierList(opts.kind, opts.range, opts.preset, items);
-  const when = rangeLabel(opts.range, resolveRange(opts.range), lib.n ? lib.ts[0] : undefined);
-  const name = opts.name?.trim() || `${KIND_PLURAL[opts.kind]} tier list · ${when}`;
+  const name = opts.name?.trim() || `${KIND_PLURAL[opts.kind]} tier list`;
   const p = newTierProject(name, list);
   await projectsDb.put(p);
   localChanged();
