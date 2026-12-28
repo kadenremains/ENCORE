@@ -189,6 +189,13 @@ export const useEditor = create<EditorState>((set, get) => {
     const b = makeBlock(type, over);
     // center it horizontally, place it a bit below the top
     b.w = Math.min(b.w, f.w - 160);
+    if (b.type === 'card') {
+      // the whole card fits on the slide, in its own shape
+      const k = Math.min(1, (f.h - 160) / b.h);
+      b.w = Math.round(b.w * k);
+      b.h = Math.round(b.h * k);
+      if (project.theme.sharp) b.radius = 0;
+    }
     b.x = Math.round((f.w - b.w) / 2);
     b.y = Math.round(Math.min(f.h - b.h - 40, f.h * 0.25));
     get().update((p) => {

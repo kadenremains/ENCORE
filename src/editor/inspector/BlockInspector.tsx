@@ -1,5 +1,6 @@
 import { useEditor } from '../editorStore';
 import { PicksSection } from './picksSection';
+import { CardSection } from './cardSection';
 import { type Block, type CardStyle, FONTS, type Project } from '../model';
 import { ColorInput, Field, NumberInput, RangePicker, Section, Segmented, Select, Slider, TextInput, Toggle } from '../../ui/controls';
 import { ChartSection, LeaderboardSection, MonthsSection, TopListSection } from './listSections';
@@ -18,6 +19,7 @@ export const TYPE_LABEL: Record<Block['type'], string> = {
   months: '#1 by month',
   shape: 'Shape',
   picks: 'Picks',
+  card: 'Card',
 };
 
 export function BlockInspector({ block, project }: { block: Block; project: Project }) {
@@ -60,7 +62,7 @@ export function BlockInspector({ block, project }: { block: Block; project: Proj
         </Section>
       )}
 
-      {block.type !== 'text' && block.type !== 'shape' && (
+      {block.type !== 'text' && block.type !== 'shape' && block.type !== 'card' && (
         <Section title="Title">
           <Toggle value={block.showTitle} onChange={(v) => set({ showTitle: v })} label="Show title" />
           {block.showTitle && (
@@ -94,21 +96,28 @@ export function BlockInspector({ block, project }: { block: Block; project: Proj
             <ColorInput value={block.cardColor} onChange={(v) => set({ cardColor: v })} allowClear />
           </Field>
         )}
-        <Field label="Corner radius">
-          <Slider value={block.radius} min={0} max={200} onChange={sNum('radius')} />
-        </Field>
+        {/* (a card has its corners, text color and font with its picture and caption) */}
+        {block.type !== 'card' && (
+          <Field label="Corner radius">
+            <Slider value={block.radius} min={0} max={200} onChange={sNum('radius')} />
+          </Field>
+        )}
         <Field label="Padding">
           <Slider value={block.padding} min={0} max={160} onChange={sNum('padding')} />
         </Field>
-        <Field label="Text color">
-          <ColorInput value={block.color} onChange={(v) => set({ color: v })} allowClear />
-        </Field>
-        <Field label="Accent color">
-          <ColorInput value={block.accent} onChange={(v) => set({ accent: v })} allowClear />
-        </Field>
-        <Field label="Font">
-          <Select value={block.font ?? ''} options={[{ value: '', label: 'Theme body font' }, ...FONTS.map((f) => ({ value: f.id, label: f.label }))]} onChange={(v) => set({ font: v || undefined })} />
-        </Field>
+        {block.type !== 'card' && (
+          <>
+            <Field label="Text color">
+              <ColorInput value={block.color} onChange={(v) => set({ color: v })} allowClear />
+            </Field>
+            <Field label="Accent color">
+              <ColorInput value={block.accent} onChange={(v) => set({ accent: v })} allowClear />
+            </Field>
+            <Field label="Font">
+              <Select value={block.font ?? ''} options={[{ value: '', label: 'Theme body font' }, ...FONTS.map((f) => ({ value: f.id, label: f.label }))]} onChange={(v) => set({ font: v || undefined })} />
+            </Field>
+          </>
+        )}
         <Field label="Opacity">
           <Slider value={block.opacity} min={0} max={1} step={0.01} onChange={sNum('opacity')} />
         </Field>
@@ -166,6 +175,8 @@ export function TypeSection({ block, set, project }: { block: Block; set: SetFn;
       return <MonthsSection b={block} set={set} project={project} />;
     case 'shape':
       return <ShapeSection b={block} set={set} />;
+    case 'card':
+      return <CardSection b={block} set={set} project={project} />;
     case 'picks':
       return <PicksSection b={block} set={set} project={project} />;
   }

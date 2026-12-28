@@ -17,6 +17,7 @@ import {
   type TextBlock,
   type Theme,
   type TopListBlock,
+  type Pick,
   type PicksBlock,
 } from '../editor/model';
 import { findEntity } from '../lib/library';
@@ -24,6 +25,7 @@ import { EmptyPicture, EntityImg, Movement, OwnPicture, fmtNum, shapeRadius } fr
 import { reportBroken, useWorkingPicture } from '../lib/images';
 import type { ImageShape } from '../editor/model';
 import { formatDate } from '../lib/fmt';
+import { CardView } from './card';
 
 export interface RenderCtx {
   lib: Library;
@@ -55,7 +57,7 @@ export function blockRange(ctx: RenderCtx, b: Block): { spec: RangeSpec; stats: 
   return { spec, stats: getStats(ctx.lib, resolveRange(spec), ctx.project.hideArtists) };
 }
 
-function palette(ctx: RenderCtx, b: Block) {
+export function palette(ctx: RenderCtx, b: Block) {
   const text = b.color || ctx.theme.text;
   const t = ctx.theme;
   return {
@@ -235,7 +237,7 @@ export const BlockView = memo(function BlockView({ ctx, block }: { ctx: RenderCt
     transform: block.rotation ? `rotate(${block.rotation}deg)` : undefined,
     opacity: block.opacity,
     padding: block.padding,
-    borderRadius: block.card === 'none' && block.type !== 'shape' ? 0 : ctx.theme.sharp ? Math.min(block.radius, 3) : block.radius,
+    borderRadius: block.type === 'card' ? block.radius : block.card === 'none' && block.type !== 'shape' ? 0 : ctx.theme.sharp ? Math.min(block.radius, 3) : block.radius,
     boxSizing: 'border-box',
     color: p.text,
     fontFamily: p.body,
@@ -275,6 +277,8 @@ function renderBody(ctx: RenderCtx, b: Block): ReactNode {
       return <MonthsView ctx={ctx} b={b} />;
     case 'shape':
       return <ShapeView ctx={ctx} b={b} />;
+    case 'card':
+      return <CardView ctx={ctx} b={b} />;
     case 'picks':
       return <PicksView ctx={ctx} b={b} />;
   }
@@ -582,7 +586,7 @@ function LedgerLayout({ items, b, p, w, h, count }: { items: RankedItem[]; b: To
   );
 }
 
-function EmptyNote({ p }: { p: Pal }) {
+export function EmptyNote({ p }: { p: Pal }) {
   return <div style={{ color: p.muted, fontSize: 28, padding: 12 }}>No listening data in this range.</div>;
 }
 
@@ -613,24 +617,27 @@ function TopListView({ ctx, b }: { ctx: RenderCtx; b: TopListBlock }) {
 
 /* ---------------- picks ---------------- */
 
-const PICK_NOUN: Record<EntityKind, string> = { artist: 'an artist', album: 'an album', track: 'a song' };
+export const PICK_NOUN: Record<EntityKind, string> = { artist: 'an artist', album: 'an album', track: 'a song' };
 
 /** Each pick as a list item: its names, its own picture, and its plays in the block's range. */
 export function pickItems(ctx: RenderCtx, b: PicksBlock): RankedItem[] {
   const { stats } = blockRange(ctx, b);
-  return b.picks.map((pk, i) => {
-    if (!pk.name) return { kind: pk.kind, idx: i, name: '', artist: '', count: 0, rank: i + 1, empty: true, label: `Pick ${PICK_NOUN[pk.kind]}`, sub: '' };
-    const idx = findEntity(ctx.lib, pk.kind, pk.name, pk.artist);
-    const count = idx >= 0 ? (stats.rankMap(pk.kind).get(idx)?.count ?? 0) : 0;
-    const item: RankedItem = { kind: pk.kind, idx: i, name: pk.name, artist: pk.artist, count, rank: i + 1 };
-    // the usual lines (a featured artist first, the song under it), unless written your way
-    if (pk.feat) item.sub = `on ${pk.name} by ${pk.artist}`;
-    if (pk.sub !== undefined) item.sub = pk.sub;
-    if (pk.title !== undefined) item.label = pk.title;
-    else if (pk.feat) item.label = pk.feat;
-    if (pk.pic) item.pic = pk.pic;
-    return item;
-  });
+  return b.picks.map((pk, i) => pickItem(ctx, stats, pk, i));
+}
+
+/** One pick as a list item. */
+export function pickItem(ctx: RenderCtx, stats: RangeStats, pk: Pick, i = 0): RankedItem {
+  if (!pk.name) return { kind: pk.kind, idx: i, name: '', artist: '', count: 0, rank: i + 1, empty: true, label: `Pick ${PICK_NOUN[pk.kind]}`, sub: '' };
+  const idx = findEntity(ctx.lib, pk.kind, pk.name, pk.artist);
+  const count = idx >= 0 ? (stats.rankMap(pk.kind).get(idx)?.count ?? 0) : 0;
+  const item: RankedItem = { kind: pk.kind, idx: i, name: pk.name, artist: pk.artist, count, rank: i + 1 };
+  // the usual lines (a featured artist first, the song under it), unless written your way
+  if (pk.feat) item.sub = `on ${pk.name} by ${pk.artist}`;
+  if (pk.sub !== undefined) item.sub = pk.sub;
+  if (pk.title !== undefined) item.label = pk.title;
+  else if (pk.feat) item.label = pk.feat;
+  if (pk.pic) item.pic = pk.pic;
+  return item;
 }
 
 function PicksView({ ctx, b }: { ctx: RenderCtx; b: PicksBlock }) {

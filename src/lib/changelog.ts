@@ -12,6 +12,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.6',
+    date: '2026-12-28',
+    title: 'Cards and watermarks',
+    notes: [
+      { text: 'Cards: one artist, album or song with a full picture that fades to black into its caption. Add one to any slide and resize it, add a whole-slide one from “+ New”, or start from the Cards template in Create.' },
+      { text: 'A card starts as your #1 and follows the time range, or pick anyone. Write your own caption (with a small line above it), and set its size, font, colour, alignment and place.' },
+      { text: 'The fade can be turned off, or given another colour, height and strength. Drag the picture into place, zoom, show the whole cover over a blurred copy, use the artist’s photo instead of the cover, or upload your own.' },
+      { text: 'Watermark: your handle, a logo or both in a corner of every slide, in the wrapped’s settings. Choose the corner, size, opacity, colour and font, and leave it off any slide. Your next wrapped starts with the same one when you turn it on.' },
+    ],
+  },
+  {
     version: '3.5.2',
     date: '2026-12-28',
     title: 'The menu stays put',

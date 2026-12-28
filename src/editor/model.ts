@@ -1,6 +1,6 @@
 import { getPrefs } from '../lib/prefs';
 import type { EntityKind, RangeSpec } from '../lib/types';
-import { categoriesSlide, coverSlide } from './presets';
+import { cardSlide, categoriesSlide, coverSlide } from './presets';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -362,7 +362,47 @@ export interface PicksBlock extends BlockBase {
   gap: number;
 }
 
-export type Block = TextBlock | TopListBlock | LeaderboardBlock | StatBlock | ImageBlock | ChartBlock | MonthsBlock | ShapeBlock | PicksBlock;
+/** One artist, album or song: its picture, with a caption that fades to black. A whole slide, or any size on one. */
+export interface CardBlock extends BlockBase {
+  type: 'card';
+  /** 'top' is your #1, #2… (in the block's range); 'pick' is one you chose */
+  source: 'top' | 'pick';
+  entity: EntityKind;
+  rank: number;
+  pick: Pick;
+  /** an album or song can show its artist's photo instead of the cover */
+  photo: 'auto' | 'artist';
+  /** fill the card (cropped), or the whole picture over a blurred copy of itself */
+  fit: 'fill' | 'whole';
+  zoom: number;
+  /** focus point (0-100%); unset: the picture's own framing */
+  fx?: number;
+  fy?: number;
+  grayscale: number;
+  brightness: number;
+  blur: number;
+  caption: boolean;
+  /** a small line above the name ("Artist of the year"); '' for none */
+  kicker: string;
+  /** the name and the line under it, written your way; unset: the usual ones */
+  captionTitle?: string;
+  captionSub?: string;
+  showSub: boolean;
+  showPlays: boolean;
+  /** 1 = the usual size for the card's own size, so it scales as the card is resized */
+  captionScale: number;
+  align: 'left' | 'center' | 'right';
+  /** where the caption is; the fade comes from the same side */
+  captionAt: 'top' | 'bottom';
+  uppercase: boolean;
+  fade: boolean;
+  fadeColor: string;
+  /** how far it reaches, % of the card's height */
+  fadeHeight: number;
+  fadeStrength: number;
+}
+
+export type Block = CardBlock | TextBlock | TopListBlock | LeaderboardBlock | StatBlock | ImageBlock | ChartBlock | MonthsBlock | ShapeBlock | PicksBlock;
 export type BlockType = Block['type'];
 
 export interface Slide {
@@ -371,7 +411,35 @@ export interface Slide {
   blocks: Block[];
   /** per-slide theme overrides (background etc.) */
   theme?: Partial<Theme>;
+  /** the wrapped's watermark is left off this slide */
+  noWatermark?: boolean;
 }
+
+export type WatermarkPos = 'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br';
+
+/** Your logo and / or handle in a corner of every slide, like a news page's. */
+export interface Watermark {
+  /** off keeps how it was set up */
+  on: boolean;
+  text: string;
+  logo: 'none' | 'upload' | 'avatar';
+  src?: string;
+  logoShape: 'original' | 'rounded' | 'circle';
+  pos: WatermarkPos;
+  size: number;
+  /** the logo's size next to the text's */
+  logoScale: number;
+  opacity: number;
+  /** distance from the edges, % of the slide's short side */
+  margin: number;
+  /** unset: the theme's text color, or white over a picture */
+  color?: string;
+  font?: string;
+  /** a dark box behind it */
+  box: boolean;
+}
+
+export const DEFAULT_WATERMARK: Watermark = { on: true, text: '@{user}', logo: 'none', logoShape: 'original', pos: 'tr', size: 1, logoScale: 1, opacity: 0.85, margin: 5, box: false };
 
 export interface Project {
   id: string;
@@ -389,6 +457,8 @@ export interface Project {
   versus?: { friend: string };
   /** plays next to every pick (Picks blocks set to follow it); off unless turned on */
   showPlays?: boolean;
+  /** on every slide that doesn't leave it off */
+  watermark?: Watermark;
   /** a tier list (opened on its own board, not in the slide editor; its one slide is a blank stand-in) */
   tiers?: import('../lib/tiers').TierList;
 }
@@ -465,6 +535,34 @@ export function makeBlock(type: BlockType, over: Partial<Block> = {}): Block {
       return { ...baseBlock({ h: 900, title: 'Your #1 every month', showTitle: true }), type, entity: 'artist', columns: 3, showImages: true, showCounts: false, imageShape: 'rounded', ...over } as MonthsBlock;
     case 'shape':
       return { ...baseBlock({ w: 400, h: 400 }), type, shape: 'rect', fill: '#ffffff', useAccent: true, stroke: 0, ...over } as ShapeBlock;
+    case 'card':
+      return {
+        ...baseBlock({ h: 1150 }),
+        type,
+        source: 'top',
+        entity: 'artist',
+        rank: 1,
+        pick: emptyPick('artist'),
+        photo: 'auto',
+        fit: 'fill',
+        zoom: 1,
+        grayscale: 0,
+        brightness: 1,
+        blur: 0,
+        caption: true,
+        kicker: '',
+        showSub: true,
+        showPlays: true,
+        captionScale: 1,
+        align: 'left',
+        captionAt: 'bottom',
+        uppercase: false,
+        fade: true,
+        fadeColor: '#000000',
+        fadeHeight: 60,
+        fadeStrength: 1,
+        ...over,
+      } as CardBlock;
     case 'picks': {
       const entity = (over as Partial<PicksBlock>).entity ?? 'artist';
       return {
@@ -493,8 +591,9 @@ export const emptyPick = (kind: EntityKind): Pick => ({ id: uid(), kind, name: '
 
 export const BLOCK_LIBRARY: { type: BlockType; label: string; desc: string }[] = [
   { type: 'toplist', label: 'Top list', desc: 'Artists, albums or songs' },
-  { type: 'picks', label: 'Picks', desc: 'Your own choices: awards, teams' },
+  { type: 'card', label: 'Card', desc: 'One artist, album or song' },
   { type: 'leaderboard', label: 'Leaderboard', desc: 'Ranks with ▲▼ movement' },
+  { type: 'picks', label: 'Picks', desc: 'Your own choices: awards, teams' },
   { type: 'stat', label: 'Big stat', desc: 'One number, big' },
   { type: 'image', label: 'Image', desc: 'Your #1 or an upload' },
   { type: 'text', label: 'Text', desc: 'Titles & captions' },
@@ -725,6 +824,14 @@ export const TEMPLATES: Template[] = [
       ]),
       categoriesSlide(f, 'Rookie team', [{ title: 'All-UG Rookie First Team', kind: 'artist', count: 5 }]),
     ],
+  },
+  {
+    id: 'cards',
+    name: 'Cards',
+    desc: 'One artist, album or song per slide: a full picture fading into its caption',
+    format: 'portrait',
+    theme: 'Mono',
+    build: (f) => [cardSlide(f, 'artist'), cardSlide(f, 'album'), cardSlide(f, 'track')],
   },
   {
     id: 'blank',

@@ -6,7 +6,7 @@ import { EmptyPicture, EntityImg, OwnPicture, fmtNum } from '../../render/primit
 import { ImageEditor } from '../../ui/ImageEditor';
 import { resolveRange } from '../../lib/range';
 import { searchLibrary } from '../../lib/pickSearch';
-import type { EntityKind } from '../../lib/types';
+import type { EntityKind, RangeSpec } from '../../lib/types';
 import { LayoutIcon } from './listSections';
 import { ENTITY_OPTS, SHAPE_OPTS, type SetFn } from './shared';
 
@@ -62,7 +62,7 @@ export function PicksSection({ b, set, project }: { b: PicksBlock; set: SetFn; p
                   </button>
                 </div>
               </div>
-              {open === pk.id && <PickEditor pk={pk} block={b} project={project} onChange={(patch, merge) => change(pk.id, patch, merge)} onDone={() => setOpen(null)} />}
+              {open === pk.id && <PickEditor pk={pk} range={b.range ?? project.range} onChange={(patch, merge) => change(pk.id, patch, merge)} onDone={() => setOpen(null)} />}
               {texts === pk.id && pk.name && <PickTexts pk={pk} onChange={(patch, merge) => change(pk.id, patch, merge)} />}
             </li>
           ))}
@@ -162,12 +162,12 @@ function dropEmpty(p: Pick): Pick {
 }
 
 /** Choosing one pick: search your history, or type it. */
-function PickEditor({ pk, block, project, onChange, onDone }: { pk: Pick; block: PicksBlock; project: Project; onChange: (patch: Partial<Pick>, merge?: string) => void; onDone: () => void }) {
+export function PickEditor({ pk, range, onChange, onDone }: { pk: Pick; range: RangeSpec; onChange: (patch: Partial<Pick>, merge?: string) => void; onDone: () => void }) {
   const lib = useApp((s) => s.lib);
   const [kind, setKind] = useState<EntityKind>(pk.kind);
   const [q, setQ] = useState('');
   const [by, setBy] = useState('');
-  const results = useMemo(() => (lib ? searchLibrary(lib, kind, q, resolveRange(block.range ?? project.range)) : []), [lib, kind, q, block.range, project.range]);
+  const results = useMemo(() => (lib ? searchLibrary(lib, kind, q, resolveRange(range)) : []), [lib, kind, q, range]);
   const choose = (name: string, artist: string) => {
     // a new choice starts clean: its own picture and lines belonged to the old one
     onChange({ kind, name, artist, pic: undefined, title: undefined, feat: undefined, sub: undefined });

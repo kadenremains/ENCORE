@@ -5,6 +5,7 @@ import { Stage } from '../editor/Stage';
 import { Inspector } from '../editor/Inspector';
 import { BLOCK_LIBRARY, type Block, type BlockType, type Project, type Slide } from '../editor/model';
 import { SLIDE_PRESETS } from '../editor/presets';
+import { WATERMARK_SECTION, turnOnWatermark } from '../editor/watermark';
 import type { Library } from '../lib/library';
 import { MemoSlideCanvas, SlideCanvas } from '../render/SlideCanvas';
 import { deliverFiles, exportRatio, renderNodeToBlob, slugify } from '../lib/export';
@@ -147,6 +148,7 @@ function useNarrow() {
 
 function AddBlocks({ onAdd }: { onAdd: () => void }) {
   const addBlock = useEditor((s) => s.addBlock);
+  const select = useEditor((s) => s.select);
   return (
     <div className="panel-section">
       <div className="panel-title">Add a block</div>
@@ -166,13 +168,28 @@ function AddBlocks({ onAdd }: { onAdd: () => void }) {
             <span className="add-desc">{b.desc}</span>
           </button>
         ))}
+        <button
+          className="add-opt"
+          title="Your logo or handle in a corner of every slide"
+          onClick={() => {
+            // it belongs to the whole wrapped: its settings are with the wrapped's
+            select(null);
+            void turnOnWatermark();
+            if (matchMedia('(max-width: 900px)').matches) onAdd();
+            setTimeout(() => document.getElementById(WATERMARK_SECTION)?.scrollIntoView({ block: 'start' }), 80);
+          }}
+        >
+          <span className="block-icon">@</span>
+          <span className="add-label">Watermark</span>
+          <span className="add-desc">Your logo or handle, on every slide</span>
+        </button>
       </div>
     </div>
   );
 }
 
 function BlockIcon({ type }: { type: BlockType }) {
-  const icons: Record<BlockType, string> = { toplist: '☰', leaderboard: '⇅', stat: '#', image: '◩', text: 'T', chart: '▥', months: '▦', shape: '◯', picks: '★' };
+  const icons: Record<BlockType, string> = { toplist: '☰', leaderboard: '⇅', stat: '#', image: '◩', text: 'T', chart: '▥', months: '▦', shape: '◯', picks: '★', card: '▣' };
   return <span className="block-icon">{icons[type]}</span>;
 }
 
@@ -218,6 +235,7 @@ function Slides() {
   const duplicateSlide = useEditor((s) => s.duplicateSlide);
   const deleteSlide = useEditor((s) => s.deleteSlide);
   const moveSlide = useEditor((s) => s.moveSlide);
+  const select = useEditor((s) => s.select);
   const update = useEditor((s) => s.update);
   if (!project) return null;
   const thumbW = 92;
@@ -226,7 +244,13 @@ function Slides() {
     <div className="panel-section">
       <div className="panel-title">
         Slides <span className="muted">{project.slides.length}</span>
-        <NewSlideMenu onAdd={(s) => addSlide(s)} format={project.format} />
+        <NewSlideMenu
+          onAdd={(s) => {
+            addSlide(s);
+            // a slide that's just one thing: its settings open right away
+            if (s.blocks.length === 1) select(s.blocks[0].id);
+          }}
+          format={project.format} />
       </div>
       <div className="slides">
         {project.slides.map((s, i) => (
@@ -281,6 +305,8 @@ function layerName(b: Block) {
       return b.title || `Top ${b.count} ${b.entity}s`;
     case 'picks':
       return b.title || `Picks · ${b.picks.filter((p) => p.name).length} of ${b.picks.length}`;
+    case 'card':
+      return `Card · ${b.source === 'top' ? `#${b.rank} ${b.entity === 'track' ? 'song' : b.entity}` : b.captionTitle || b.pick.name || 'pick one'}`;
     case 'stat':
       return `Stat · ${b.stat}`;
     case 'image':

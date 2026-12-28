@@ -7,6 +7,7 @@ import { backgroundCss, bgPlacement, slideTheme, useBackgroundSrc } from '../../
 import { reportBroken } from '../../lib/images';
 import { MyPictureControls } from '../../ui/MyPicture';
 import { HideArtists } from './shared';
+import { WatermarkSection } from './watermarkSection';
 
 /* Editing the whole wrapped when no block is selected: size, theme, background. */
 
@@ -63,6 +64,8 @@ export function ProjectInspector({ project }: { project: Project }) {
         <RangePicker value={project.range} onChange={(r) => st.update((p) => void (p.range = r))} />
         <p className="muted small">Every block uses this unless you give it its own range.</p>
       </Section>
+
+      <WatermarkSection project={project} slideIdx={st.slideIdx} />
 
       <Section title="Picks">
         <Toggle value={!!project.showPlays} onChange={(v) => st.update((p) => void (p.showPlays = v || undefined))} label="Show plays on picks" />

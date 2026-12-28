@@ -3,6 +3,7 @@ import type { Library } from '../lib/library';
 import type { Project, Slide, Theme } from '../editor/model';
 import { BlockView, type RenderCtx } from './blocks';
 import { GRAIN_URL } from './primitives';
+import { WatermarkView } from './Watermark';
 import { ACCOUNT_BG_KEY, bigAvatar, getOverride, reportBroken, useEntityImage, useImagesVersion, useWorkingPicture } from '../lib/images';
 import { useApp } from '../store';
 import { getStats } from '../lib/library';
@@ -66,6 +67,7 @@ export const SlideCanvas = forwardRef<HTMLDivElement, Props>(function SlideCanva
       {slide.blocks.map((b) => (
         <BlockView key={b.id} ctx={ctx} block={b} />
       ))}
+      {project.watermark?.on && !slide.noWatermark && <WatermarkView ctx={ctx} mark={project.watermark} slide={slide} />}
       {children}
     </div>
   );
@@ -89,6 +91,7 @@ export const MemoSlideCanvas = memo(
     a.project.hideArtists === b.project.hideArtists &&
     a.project.avgTrackMinutes === b.project.avgTrackMinutes &&
     a.project.showPlays === b.project.showPlays &&
+    a.project.watermark === b.project.watermark &&
     a.project.format === b.project.format,
 );
 

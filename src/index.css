@@ -6346,3 +6346,18 @@ body.tier-dragging * {
 .tier-actbar {
   translate: 0 var(--stuck, 0px);
 }
+
+/* card and watermark settings: switches and buttons sit between fields */
+.card-settings .section-body > .toggle,
+.card-settings .section-body > .btn,
+.card-who {
+  margin-bottom: 12px;
+}
+.card-settings .section-body > .toggle,
+.card-settings .section-body > .btn {
+  display: flex;
+  width: fit-content;
+}
+#watermark-settings {
+  scroll-margin-top: 84px;
+}

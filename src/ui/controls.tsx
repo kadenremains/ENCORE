@@ -24,7 +24,13 @@ export function Section({ title, children, defaultOpen = true, right }: { title:
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
-    <label className="field">
+    <label
+      className="field"
+      // a label presses its first control: right for a text box, not for the first of several buttons
+      onClick={(e) => {
+        if (e.currentTarget.control?.tagName === 'BUTTON' && !(e.target as Element).closest('button, input, select, textarea, a')) e.preventDefault();
+      }}
+    >
       <span className="field-label">{label}</span>
       <div className="field-control">{children}</div>
       {hint && <span className="field-hint">{hint}</span>}

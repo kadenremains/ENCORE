@@ -56,17 +56,20 @@ interface EntityImgProps {
   filter?: string;
   extraZoom?: number;
   focal?: { x: number; y: number };
+  /** a framing of its own, over any other (the picture's own crop too) */
+  frame?: { x: number; y: number };
+  fit?: 'cover' | 'contain';
 }
 
 /** Image for an artist/album/track, honoring user overrides (crop focal point + zoom). */
-export function EntityImg({ kind, name, artist, size, shape = 'square', style, filter, extraZoom = 1, focal }: EntityImgProps) {
+export function EntityImg({ kind, name, artist, size, shape = 'square', style, filter, extraZoom = 1, focal, frame, fit = 'cover' }: EntityImgProps) {
   const img = useEntityImage(kind, name, artist);
   const dim: CSSProperties = size ? { width: size, height: size, flex: `0 0 ${size}px` } : { width: '100%', height: '100%' };
   const radius = shapeRadius(shape, size ?? 200);
   if (!img) return <Placeholder label={kind === 'artist' ? name : name || artist} style={{ ...dim, borderRadius: radius, ...style }} />;
   const zoom = img.zoom * extraZoom;
-  const fx = focal && !img.custom ? focal.x : img.x;
-  const fy = focal && !img.custom ? focal.y : img.y;
+  const fx = frame ? frame.x : focal && !img.custom ? focal.x : img.x;
+  const fy = frame ? frame.y : focal && !img.custom ? focal.y : img.y;
   return (
     <div style={{ ...dim, borderRadius: radius, overflow: 'hidden', position: 'relative', background: 'rgba(127,127,127,0.2)', ...style }}>
       <img
@@ -81,7 +84,7 @@ export function EntityImg({ kind, name, artist, size, shape = 'square', style, f
         style={{
           width: '100%',
           height: '100%',
-          objectFit: 'cover',
+          objectFit: fit,
           objectPosition: `${fx}% ${fy}%`,
           transform: zoom !== 1 ? `scale(${zoom})` : undefined,
           transformOrigin: `${fx}% ${fy}%`,
@@ -94,7 +97,7 @@ export function EntityImg({ kind, name, artist, size, shape = 'square', style, f
 }
 
 /** A picture of its own (a pick's, for one wrapped), drawn like an entity's: same crop and zoom. */
-export function OwnPicture({ pic, size, shape = 'square', style }: { pic: { src: string; zoom: number; x: number; y: number }; size?: number; shape?: ImageShape; style?: CSSProperties }) {
+export function OwnPicture({ pic, size, shape = 'square', style, filter, fit = 'cover' }: { pic: { src: string; zoom: number; x: number; y: number }; size?: number; shape?: ImageShape; style?: CSSProperties; filter?: string; fit?: 'cover' | 'contain' }) {
   const dim: CSSProperties = size ? { width: size, height: size, flex: `0 0 ${size}px` } : { width: '100%', height: '100%' };
   return (
     <div style={{ ...dim, borderRadius: shapeRadius(shape, size ?? 200), overflow: 'hidden', position: 'relative', background: 'rgba(127,127,127,0.2)', ...style }}>
@@ -102,7 +105,7 @@ export function OwnPicture({ pic, size, shape = 'square', style }: { pic: { src:
         src={pic.src}
         alt=""
         draggable={false}
-        style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${pic.x}% ${pic.y}%`, transform: pic.zoom !== 1 ? `scale(${pic.zoom})` : undefined, transformOrigin: `${pic.x}% ${pic.y}%`, display: 'block' }}
+        style={{ width: '100%', height: '100%', objectFit: fit, filter, objectPosition: `${pic.x}% ${pic.y}%`, transform: pic.zoom !== 1 ? `scale(${pic.zoom})` : undefined, transformOrigin: `${pic.x}% ${pic.y}%`, display: 'block' }}
       />
     </div>
   );

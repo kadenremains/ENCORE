@@ -1,4 +1,4 @@
-import { emptyPick, makeBlock, uid, type Block, type Format, type Pick, type PicksBlock, type Slide, type TextBlock } from './model';
+import { emptyPick, makeBlock, uid, type Block, type CardBlock, type Format, type Pick, type PicksBlock, type Slide, type TextBlock } from './model';
 import type { EntityKind } from '../lib/types';
 
 /**
@@ -77,6 +77,12 @@ export function coverSlide(f: Format, title: string): Slide {
   };
 }
 
+/** One artist, album or song as the whole slide: starts as your #1, then pick any. */
+export function cardSlide(f: Format, entity: EntityKind): Slide {
+  const name = { artist: 'Artist card', album: 'Album card', track: 'Song card' }[entity];
+  return { id: uid(), name, blocks: [makeBlock('card', { x: 0, y: 0, w: f.w, h: f.h, radius: 0, entity } as Partial<CardBlock>)] };
+}
+
 export interface SlidePreset {
   id: string;
   label: string;
@@ -89,6 +95,7 @@ const cat = (title: string, kind: EntityKind, count = 3): Category => ({ title, 
 export const SLIDE_PRESETS: SlidePreset[] = [
   { id: 'blank', label: 'Blank', desc: 'An empty slide', build: () => ({ id: uid(), name: 'Slide', blocks: [] }) },
   { id: 'cover', label: 'Cover', desc: 'A big title, your name under it', build: (f) => coverSlide(f, 'My {year}\nMusic Awards') },
+  { id: 'card', label: 'Card', desc: 'One artist, album or song, the whole slide', build: (f) => cardSlide(f, 'artist') },
   { id: 'award-1', label: '1 category', desc: 'A title and 3 nominees, big', build: (f) => categoriesSlide(f, 'Category', [cat('Album Of The Year', 'album')]) },
   { id: 'award-2', label: '2 categories', desc: 'Two titles, 3 nominees each', build: (f) => categoriesSlide(f, 'Categories', [cat('Album Of The Year', 'album'), cat('Song Of The Year', 'track')]) },
   { id: 'award-3', label: '3 categories', desc: 'Three titles, 3 nominees each', build: (f) => categoriesSlide(f, 'Categories', [cat('Album Of The Year', 'album'), cat('Song Of The Year', 'track'), cat('Artist Of The Year', 'artist')]) },
