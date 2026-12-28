@@ -2139,7 +2139,7 @@ a {
 }
 .shell-head {
   position: sticky;
-  top: 0;
+  top: var(--stuck, 0px);
   z-index: 30;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
@@ -6336,4 +6336,13 @@ body.tier-dragging * {
 }
 .album-songs a {
   color: var(--text);
+}
+
+/* iPhone: how far the screen is still slid down after the keyboard closed (see lib/pinnedBars) */
+.bottom-tabs,
+.modal-backdrop,
+.update-toast,
+.tier-trash,
+.tier-actbar {
+  translate: 0 var(--stuck, 0px);
 }

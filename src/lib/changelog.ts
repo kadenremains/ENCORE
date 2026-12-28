@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.5.1',
+    date: '2026-12-28',
+    title: 'The menu stays put',
+    notes: [{ text: 'On iPhone, the menu at the bottom could end up in the middle of the screen (and the top bar off it) after typing somewhere. Both go back where they belong once the keyboard closes.' }],
+  },
+  {
     version: '3.5',
     date: '2026-12-22',
     title: 'Album settings',

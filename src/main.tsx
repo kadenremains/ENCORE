@@ -26,11 +26,13 @@ import { initLook } from './lib/look';
 import { installLastfmLinksInSafari } from './lib/cloud';
 import { cleanUpdateParam } from './lib/updates';
 import { installPageMemory } from './lib/pageMemory';
+import { installPinnedBars } from './lib/pinnedBars';
 
 cleanUpdateParam(); // the new version is here: no build number in the address
 installScrollToTopOnLinks();
 installPageMemory(); // back / forward: pages come back as you left them
 installLastfmLinksInSafari();
+installPinnedBars(); // iPhone: the tabs and top bar stay put after the keyboard closes
 
 // Settings → Stats → start page (only when opening the app at its front page)
 if (!location.hash || location.hash === '#/' || location.hash === '#') {
