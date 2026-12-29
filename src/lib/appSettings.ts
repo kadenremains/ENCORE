@@ -29,12 +29,15 @@ export function applyAppSettings(raw: unknown) {
   } catch {
     /* private mode */
   }
-  const skipBefore = getPrefs().skipBatches;
-  const importedBefore = getPrefs().importedPlays;
+  const counted = () => {
+    const p = getPrefs();
+    return [p.skipBatches, p.importedPlays, p.spotifyBefore, p.spotifyMissed, p.spotifySkipHalf].join();
+  };
+  const before = counted();
   if (d.prefs) {
     applyRemotePrefs(d.prefs);
     // leaving batch-scrobbled or imported plays in or out changes every number: rebuild
-    if (getPrefs().skipBatches !== skipBefore || getPrefs().importedPlays !== importedBefore) void useApp.getState().reloadLibrary();
+    if (counted() !== before) void useApp.getState().reloadLibrary();
     markLookChosen(true); // an account with settings already has its look
   }
   useApp.setState({ ...(d.range ? { exploreRange: d.range } : {}), ...(d.compare ? { compare: d.compare } : {}) });

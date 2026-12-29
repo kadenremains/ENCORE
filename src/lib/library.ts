@@ -31,10 +31,12 @@ export interface Library {
   garbled?: import('./tidy').Garbled[];
   /** scrobble index -> its names on Last.fm, for scrobbles shown under other names (merged / decoded) */
   orig?: Map<number, { ar?: string; tr?: string; al?: string; merged: boolean }>;
-  /** per play: 1 = imported from YouTube Music history (not a Last.fm scrobble) */
+  /** per play: 0 = a Last.fm scrobble, 1 = imported from YouTube Music history, 2 = from a Spotify export */
   src: Uint8Array;
   /** how many plays are imported (0 = none) */
   imported: number;
+  /** scrobbles left out because Spotify says they were barely played (see imports.ts) */
+  leftOut?: number;
 }
 
 export interface SingleInfo {
@@ -215,8 +217,8 @@ export function buildLibrary(rows: StoredScrobble[], opts: BuildOptions = {}): L
     day[i] = bDay;
     hour[i] = bHour;
     weekday[i] = bWeekday;
-    if (r.src === 'ytm') {
-      src[i] = 1;
+    if (r.src) {
+      src[i] = r.src === 'ytm' ? 1 : 2;
       imported++;
     }
 
@@ -870,8 +872,9 @@ export interface EntityRangeStats {
 
 export interface EntityAllTime {
   plays: number;
-  /** of those, plays imported from YouTube Music history */
-  imported: number;
+  /** of those, plays imported from YouTube Music history and from a Spotify export */
+  fromYtm: number;
+  fromSpotify: number;
   first: number;
   last: number;
   months: { month: Date; value: number }[];
@@ -939,7 +942,8 @@ export function entityAllTime(lib: Library, kind: EntityKind, idx: number): Enti
   return ememo(`ea:${lib.version}:${kind}:${idx}`, () => {
     const col = columnOf(lib, kind);
     let plays = 0;
-    let imported = 0;
+    let fromYtm = 0;
+    let fromSpotify = 0;
     let first = 0;
     let last = 0;
     const months = new Map<number, number>();
@@ -949,7 +953,8 @@ export function entityAllTime(lib: Library, kind: EntityKind, idx: number): Enti
       if (col[i] !== idx) continue;
       if (!plays) first = lib.ts[i];
       plays++;
-      imported += lib.src[i];
+      if (lib.src[i] === 1) fromYtm++;
+      else if (lib.src[i]) fromSpotify++;
       last = lib.ts[i];
       if (lib.day[i] !== lastDay) mk = monthOfDay((lastDay = lib.day[i]));
       months.set(mk, (months.get(mk) ?? 0) + 1);
@@ -963,7 +968,7 @@ export function entityAllTime(lib: Library, kind: EntityKind, idx: number): Enti
         out.push({ month: new Date(y, m, 1), value: months.get(y * 12 + m) ?? 0 });
       }
     }
-    return { plays, imported, first, last, months: out };
+    return { plays, fromYtm, fromSpotify, first, last, months: out };
   });
 }
 

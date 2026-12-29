@@ -8,6 +8,7 @@ import { makeBackup, restoreBackup } from '../../lib/backup';
 import { deliverFiles } from '../../lib/share';
 import { type StorageUse, measureStorage } from '../../lib/storageUsage';
 import { ActionButton, Group, Row, storedCount } from './parts';
+import { SpotifyGroup } from './Spotify';
 
 /* Settings → Data: what this device stores, backups, starting over. */
 
@@ -111,6 +112,8 @@ export function DataTab() {
           </Row>
         </Group>
       )}
+
+      {!demo && <SpotifyGroup />}
 
       <Group title="Caches">
         <Row label="Looked-up pictures" hint={`${fmtNum(counts?.lookups ?? 0)} remembered. Clearing makes Encore look them up again.`}>

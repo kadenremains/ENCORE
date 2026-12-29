@@ -207,9 +207,9 @@ function ScrobbleRow({ lib, i, hour12, image, showArtist, batch }: { lib: Librar
   const album = al >= 0 ? lib.albums[al] : null;
   const albumArtist = album ? lib.artists[album.artist].name : '';
   const o = lib.orig?.get(i);
-  // a play from YouTube Music history, not a Last.fm scrobble
-  const ytm = lib.src[i] === 1;
-  // what Last.fm has (or the YouTube Music import had), where Encore shows it differently
+  // a play from YouTube Music or Spotify history, not a Last.fm scrobble
+  const from = ['', 'YouTube Music', 'Spotify'][lib.src[i]];
+  // what Last.fm has (or the import had), where Encore shows it differently
   const was = o ? [o.tr, o.ar, o.al !== undefined && (o.al || 'no album')].filter(Boolean).join(' · ') : '';
   return (
     <li className={`hist-row ${image ? '' : 'no-img'}`}>
@@ -228,15 +228,15 @@ function ScrobbleRow({ lib, i, hour12, image, showArtist, batch }: { lib: Librar
           )}
           {album ? <a href={entityPath('album', album.name, albumArtist)}>{album.name}</a> : <i>{t.single ? 'single' : 'no album'}</i>}
         </span>
-        {(was || batch || ytm) && (
+        {(was || batch || from) && (
           <span className="hist-flags small">
-            {ytm && (
-              <span className="mm-tag" title="From your YouTube Music history: counted in your stats, but not a Last.fm scrobble">
-                YouTube Music
+            {from && (
+              <span className="mm-tag" title={`From your ${from} history: counted in your stats, but not a Last.fm scrobble`}>
+                {from}
               </span>
             )}
             {o && (
-              <span className="mm-tag" title={`${ytm ? 'In the YouTube Music import' : 'On Last.fm'}: ${o.tr ?? t.name} · ${o.ar ?? artist} · ${(o.al ?? album?.name) || 'no album'}`}>
+              <span className="mm-tag" title={`${from ? `In the ${from} import` : 'On Last.fm'}: ${o.tr ?? t.name} · ${o.ar ?? artist} · ${(o.al ?? album?.name) || 'no album'}`}>
                 {o.merged ? 'merged' : 'fixed'}
               </span>
             )}

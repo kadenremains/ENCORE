@@ -13,6 +13,9 @@ export class FakeServer {
   images = new Map<string, ImageRow>();
   settings: { data: string; updated: number; srv: number } | null = null;
   blobs = new Map<string, Uint8Array>();
+  imports = new Map<string, { rev: number; data: string }>();
+  /** a server from before Spotify imports: it only lists them */
+  oldImports = false;
   /** ids (project:x / image:x) the server refuses, as if too big */
   refuse = new Set<string>();
   pageSize = 200;
@@ -36,7 +39,15 @@ export class FakeServer {
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
     if (path === '/vault') return json({ key: toB64(this.key), kid: 'k' });
     if (path === '/me') return json({ name: 'me' });
-    if (path === '/imports') return json({ imports: [] });
+    if (path === '/imports') {
+      if (init.method !== 'POST') return json({ imports: [...this.imports].map(([name, i]) => ({ name, rev: i.rev, data: i.data })) });
+      if (this.oldImports) return json({ error: 'GET only' }, 405);
+      const { name, data } = JSON.parse(String(init.body)) as { name: string; data: string | null };
+      const rev = Date.now();
+      if (data) this.imports.set(name, { rev, data });
+      else this.imports.delete(name);
+      return json({ ok: true, rev });
+    }
     if (path === '/blobs/missing') {
       const { ids } = JSON.parse(String(init.body)) as { ids: string[] };
       return json({ missing: ids.filter((id) => !this.blobs.has(id)) });

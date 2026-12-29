@@ -22,8 +22,13 @@ export interface Prefs {
   listLength: number;
   /** leave out runs of scrobbles seconds apart (skipped songs, batch imports) */
   skipBatches: boolean;
-  /** count plays imported from elsewhere (YouTube Music history) in the stats */
+  /** count plays imported from YouTube Music history in the stats */
   importedPlays: boolean;
+  /** from a Spotify export: count plays from before the first scrobble, and ones Last.fm missed after it */
+  spotifyBefore: boolean;
+  spotifyMissed: boolean;
+  /** leave out scrobbles Spotify says were played for less than half */
+  spotifySkipHalf: boolean;
   /* pictures */
   listImages: boolean;
   onlineArt: boolean;
@@ -47,6 +52,9 @@ export const DEFAULT_PREFS: Prefs = {
   listLength: 100,
   skipBatches: false,
   importedPlays: true,
+  spotifyBefore: true,
+  spotifyMissed: true,
+  spotifySkipHalf: false,
   listImages: true,
   onlineArt: true,
   autoEditCheck: true,

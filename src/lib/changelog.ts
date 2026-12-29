@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.7',
+    date: '2026-12-29',
+    title: 'Spotify history',
+    notes: [
+      { text: 'Add your Spotify “Extended streaming history” in Settings → Data: plays from before your first scrobble count in every stat, tagged Spotify in History. The file is read on your device; only the plays you add are kept, encrypted, and sync with your account.' },
+      { text: 'It can also fill in plays Last.fm missed after that, and leave out scrobbles that were played for less than half. Each has its own switch, shows you the plays before you add anything, and can be changed or removed later. Last.fm itself never changes.' },
+    ],
+  },
+  {
     version: '3.6',
     date: '2026-12-28',
     title: 'Cards and watermarks',

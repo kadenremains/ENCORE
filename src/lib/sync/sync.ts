@@ -2,7 +2,8 @@ import { API_URL } from '../../config';
 import { tombstones } from '../changes';
 import { hashName, seal } from '../crypto';
 import { overridesDb, projectsDb } from '../picStore';
-import { pullImports } from '../imports';
+import { pullImports, pushImports } from '../imports';
+import { getMeta } from '../db';
 import { api, post, type RemoteImage, type RemoteProject, type SyncResponse } from './api';
 import { applyRemote } from './apply';
 import { setupKey } from './keys';
@@ -148,8 +149,14 @@ async function doSync() {
       cursor = res.cursor;
     }
 
-    // plays imported for this account (YouTube Music history): only downloaded when they change.
-    // Not being able to fetch them never fails the sync itself.
+    // imported plays (YouTube Music, Spotify): a Spotify export picked here goes up (only onto the
+    // account whose history it was matched with), and others are downloaded when they change. Trouble
+    // with them never fails the sync itself: what didn't go up stays here and is tried again.
+    try {
+      if ((await getMeta<string>('syncedUser'))?.toLowerCase() === user.toLowerCase()) await pushImports((path, body) => api(token, path, body), dk);
+    } catch (e) {
+      console.warn('imported plays: not uploaded this time', e);
+    }
     try {
       await pullImports((path) => api(token, path), dk);
     } catch (e) {

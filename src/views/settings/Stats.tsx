@@ -232,7 +232,7 @@ export function ImportedGroup() {
   const on = usePrefs((p) => p.importedPlays);
   const [list, setList] = useState<{ name: string; label: string; plays: number }[]>([]);
   useEffect(() => {
-    void importSummary().then(setList);
+    void importSummary().then((all) => setList(all.filter((i) => i.name === 'ytm'))); // (Spotify has its own place, in Data)
   }, [libVersion]);
   if (!list.length) return null;
   const total = list.reduce((s, i) => s + i.plays, 0);

@@ -3,8 +3,8 @@ import { useApp } from '../../store';
 
 /* The building blocks every Settings tab is made of. */
 
-/** Scrobbles on the device, including batch-scrobbled ones left out of stats. */
-export const storedCount = (lib: ReturnType<typeof useApp.getState>['lib']) => (lib ? lib.n - lib.imported + (lib.batches?.skipped ? lib.batches.total : 0) : 0);
+/** Scrobbles on the device, including ones left out of stats. */
+export const storedCount = (lib: ReturnType<typeof useApp.getState>['lib']) => (lib ? lib.n - lib.imported + (lib.leftOut ?? 0) + (lib.batches?.skipped ? lib.batches.total : 0) : 0);
 
 export function Group({ title, desc, right, children }: { title: string; desc?: ReactNode; right?: ReactNode; children: ReactNode }) {
   return (

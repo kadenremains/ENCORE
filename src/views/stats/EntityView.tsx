@@ -161,7 +161,7 @@ export function EntityView({ kind, title, artist }: { kind: EntityKind; title: s
         <Kpi
           value={fmtNum(at.plays)}
           label="All-time plays"
-          sub={[allRank ? `#${fmtNum(allRank)} all time` : '', at.imported ? `${fmtNum(at.imported)} from YouTube Music` : ''].filter(Boolean).join(' · ') || undefined}
+          sub={[allRank ? `#${fmtNum(allRank)} all time` : '', at.fromYtm ? `${fmtNum(at.fromYtm)} from YouTube Music` : '', at.fromSpotify ? `${fmtNum(at.fromSpotify)} from Spotify` : ''].filter(Boolean).join(' · ') || undefined}
         />
         <Kpi value={at.first ? fmtDate(at.first, { month: 'short', year: 'numeric' }) : '—'} label="First listen" sub={at.first ? fmtDate(at.first) : undefined} />
         <Kpi value={at.last ? fmtDate(at.last, { month: 'short', day: 'numeric' }) : '—'} label="Last listen" sub={at.last ? fmtDate(at.last, { year: 'numeric', hour: 'numeric', minute: '2-digit' }) : undefined} />

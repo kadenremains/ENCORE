@@ -10,7 +10,8 @@ import { md5 } from './md5';
  *  - GET  /me                who am I
  *  - GET/POST /vault         the account's data key, for its own signed-in devices
  *  - POST /sync              push local changes, pull remote changes (wrappeds, images, settings)
- *  - GET  /imports?have=     plays imported from elsewhere (e.g. YouTube Music), encrypted; read-only here
+ *  - GET  /imports?have=     plays imported from elsewhere (YouTube Music, Spotify), encrypted
+ *  - POST /imports           { name: 'spotify', data } put a Spotify import on the account (data null = remove it)
  *  - POST /account/delete   delete everything stored for the signed-in account
  *  - POST /logout
  *  - GET  /art?type=&q=      artwork search (Deezer), so the app never runs third-party code
@@ -164,7 +165,7 @@ export default {
           res = req.method === 'POST' ? await sync(req, env) : json({ error: 'POST only' }, 405);
           break;
         case '/imports':
-          res = req.method === 'GET' ? await imports(req, url, env) : json({ error: 'GET only' }, 405);
+          res = req.method === 'GET' ? await imports(req, url, env) : req.method === 'POST' ? await saveImport(req, env) : json({ error: 'GET or POST' }, 405);
           break;
         case '/account/delete':
           res = req.method === 'POST' ? await deleteAccount(req, env) : json({ error: 'POST only' }, 405);
@@ -788,9 +789,9 @@ async function logout(req: Request, env: Env) {
 const IMPORT_KEY = /^([a-z0-9-]{1,32})@(\d{1,16})$/;
 
 /**
- * Plays imported from somewhere other than Last.fm (YouTube Music history), for the account's own
- * devices. They're put here by the owner import script (encrypted with the account's data key, as
- * chunks of kind 'import' keyed "<name>@<revision>"), never through the API: this route only reads.
+ * Plays imported from somewhere other than Last.fm, for the account's own devices: YouTube Music
+ * history (put here by the owner import script) and Spotify exports (saveImport below). Encrypted
+ * with the account's data key, as chunks of kind 'import' keyed "<name>@<revision>".
  * `have` lists what the device already has ("ytm@3,..."), so an unchanged import isn't re-sent.
  * Living in `chunks`, they go with the account like everything else (delete, new key, rename).
  */
@@ -817,6 +818,34 @@ async function imports(req: Request, url: URL, env: Env) {
     out.push(item);
   }
   return json({ imports: out });
+}
+
+const MAX_IMPORT = 12_000_000; // far more than the longest histories take (compressed names and numbers)
+
+/**
+ * POST { name: 'spotify', data }: keep this account's Spotify import, replacing the earlier one, or
+ * remove it (data null). Encrypted on the device with the account's data key, like everything else:
+ * all the server sees is its size. Other imports can't be written here.
+ */
+async function saveImport(req: Request, env: Env) {
+  const user = await userFor(req, env);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+  const body = (await req.json().catch(() => null)) as { name?: unknown; data?: unknown } | null;
+  if (body?.name !== 'spotify' || (body.data !== null && typeof body.data !== 'string')) return json({ error: 'bad import' }, 400);
+  const { data } = body;
+  const stmts = [env.DB.prepare("DELETE FROM chunks WHERE user = ? AND kind = 'import' AND key LIKE 'spotify@%'").bind(user)];
+  const rev = Date.now();
+  if (data !== null) {
+    if (!data.startsWith('e1:')) return json({ error: 'not encrypted' }, 400);
+    if (data.length > MAX_IMPORT) return json({ error: 'That history is too big to sync.' }, 413);
+    // only private (encrypted) accounts have a key to encrypt it with
+    if (!(await env.DB.prepare('SELECT 1 AS x FROM vault WHERE user = ?').bind(user).first())) return json({ error: 'not private' }, 403);
+    for (let i = 0, seq = 0; i < data.length; i += CHUNK, seq++) {
+      stmts.push(env.DB.prepare("INSERT INTO chunks (user, kind, key, seq, data) VALUES (?, 'import', ?, ?, ?)").bind(user, `spotify@${rev}`, seq, data.slice(i, i + CHUNK)));
+    }
+  }
+  await env.DB.batch(stmts);
+  return json({ ok: true, rev });
 }
 
 /* ---------------- sync ---------------- */

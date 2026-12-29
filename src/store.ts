@@ -16,7 +16,7 @@ import { applyFixes, findMismatches, fineKey, fixesFor, type Fix, type Mismatch 
 import { artistMergeFix } from './lib/artistMerge';
 import { songMoveFix } from './lib/artistInSong';
 import { applyRules, applyRulesAfterMerges, sanitizeRules, type Rule } from './lib/rules';
-import { importedRows } from './lib/imports';
+import { withImports } from './lib/imports';
 import { libDigest, readLibCache, saveLibCacheLater, whenIdle } from './lib/libCache';
 
 function loadJSON<T>(k: string, fallback: T): T {
@@ -230,19 +230,15 @@ let unsavedDemo: StoredScrobble[] | null = null;
  */
 export async function tidiedHistory(): Promise<StoredScrobble[]> {
   const inMemory = unsavedDemo && useApp.getState().demo ? [...unsavedDemo] : null;
-  const withImports = !inMemory && getPrefs().importedPlays;
-  const [scrobbles, imported] = await Promise.all([inMemory ?? scrobbleStore.all(), withImports ? importedRows() : []]);
-  const rows = imported.length ? scrobbles.concat(imported) : scrobbles;
+  const rows = inMemory ?? (await withImports(await scrobbleStore.all())).rows;
   rows.sort((a, b) => a.ts - b.ts);
   return tidyNames(rows);
 }
 
 async function loadLibraryFromDb(rowsInMemory?: StoredScrobble[]): Promise<Library> {
   const inMemory = rowsInMemory ?? (unsavedDemo && useApp.getState().demo ? [...unsavedDemo] : null);
-  // plays imported from YouTube Music count like scrobbles unless Settings leaves them out
-  const withImports = !inMemory && getPrefs().importedPlays;
-  const [scrobbles, imported, albumArtists, trackCounts] = await Promise.all([inMemory ?? scrobbleStore.all(), withImports ? importedRows() : [], getMeta<AlbumArtistList>('albumArtists'), getMeta<TrackCounts>('albumTrackCounts')]);
-  const rows = imported.length ? scrobbles.concat(imported) : scrobbles;
+  // plays imported from YouTube Music and Spotify count like scrobbles unless Settings leaves them out
+  const [{ rows, leftOut }, albumArtists, trackCounts] = await Promise.all([inMemory ? { rows: inMemory, leftOut: 0 } : scrobbleStore.all().then(withImports), getMeta<AlbumArtistList>('albumArtists'), getMeta<TrackCounts>('albumTrackCounts')]);
   const prefs = loadAlbumPrefs();
   const counts: Record<string, number> = {};
   for (const [k, [n]] of Object.entries(trackCounts ?? {})) counts[k] = n;
@@ -256,6 +252,7 @@ async function loadLibraryFromDb(rowsInMemory?: StoredScrobble[]): Promise<Libra
   const fixed = applyRulesAfterMerges(listened, applyFixes(listened, prefs.fixes), prefs.rules);
   const lib = buildLibrary(fixed, { albumArtists, albumTrackCounts: counts, hideSingles: prefs.hideSingles, keepAlbums: new Set(prefs.keep) });
   lib.batches = batches;
+  lib.leftOut = leftOut;
   lib.garbled = garbled.reverse(); // newest first
   const orig: NonNullable<Library['orig']> = new Map();
   for (let i = 0; i < fixed.length; i++) {
@@ -763,5 +760,5 @@ export const useApp = create<AppState>((set, get) => ({
 
 }));
 
-// imported plays (YouTube Music) arrived or changed with a sync: rebuild the stats with them
+// imported plays (YouTube Music, Spotify) arrived or changed: rebuild the stats with them
 if (typeof window !== 'undefined') window.addEventListener('sw:imports', () => void useApp.getState().reloadLibrary());

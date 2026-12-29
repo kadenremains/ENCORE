@@ -58,6 +58,7 @@ export function libDigest(lib: Library): string {
       lib.garbled ?? null,
       lib.orig ? [...lib.orig] : null,
       lib.imported,
+      lib.leftOut ?? 0,
       [...lib.firstSeen.artist],
       [...lib.firstSeen.track],
       [...lib.firstSeen.album],

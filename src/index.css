@@ -6361,3 +6361,33 @@ body.tier-dragging * {
 #watermark-settings {
   scroll-margin-top: 84px;
 }
+
+/* Settings → Data → Spotify history */
+.spotify-list {
+  margin: -4px 0 12px;
+}
+.spotify-list summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.spotify-list ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.spotify-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.spotify-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.spotify-list li > span:last-child {
+  flex: none;
+}
