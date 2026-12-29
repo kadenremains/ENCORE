@@ -1,6 +1,6 @@
 import { db, getMeta, setMeta } from './db';
 import { open, seal, type DataKey } from './crypto';
-import { getPrefs } from './prefs';
+import { getPrefs, setPrefs } from './prefs';
 import type { StoredScrobble } from './types';
 
 /**
@@ -25,6 +25,8 @@ export interface ImportFile {
   first?: number;
   /** Spotify: scrobbles it says were barely played, two numbers each (time, song as a position in `names`) */
   skip?: number[];
+  /** what to count to begin with, when someone's import was set up for them (worker/scripts/owner-deliver.mjs) */
+  choose?: { before: boolean; missed: boolean; skipHalf: boolean };
 }
 
 export interface StoredImport extends ImportFile {
@@ -60,6 +62,11 @@ export function parseImport(text: string): ImportFile {
   if (x.skip !== undefined) {
     if (!Array.isArray(x.skip) || x.skip.length % 2 !== 0 || x.skip.some((v, i) => !Number.isInteger(v) || v < 0 || (i % 2 === 1 && v >= n))) throw new Error('bad import');
     out.skip = x.skip;
+  }
+  if (x.choose !== undefined) {
+    const { before, missed, skipHalf } = x.choose ?? {};
+    if ([before, missed, skipHalf].some((v) => typeof v !== 'boolean')) throw new Error('bad import');
+    out.choose = { before, missed, skipHalf };
   }
   return out;
 }
@@ -191,6 +198,8 @@ export async function pullImports(get: Get, dk: DataKey): Promise<boolean> {
     if ((await getMeta<StoredImport>(metaKey(r.name)))?.pending) continue;
     await setMeta(metaKey(r.name), { ...imp, name: r.name, rev: r.rev, kid: dk.kid } satisfies StoredImport);
     changed = true;
+    // set up for this account: its choices apply once (the mark syncs with the settings), then they're the account's to change
+    if (imp.choose && getPrefs().spotifySet !== r.rev) setPrefs({ spotifyBefore: imp.choose.before, spotifyMissed: imp.choose.missed, spotifySkipHalf: imp.choose.skipHalf, spotifySet: r.rev });
   }
   for (const h of have) {
     if (remote.some((r) => r.name === h.name) || (await getMeta<StoredImport>(metaKey(h.name)))?.pending) continue;

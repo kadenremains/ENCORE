@@ -29,6 +29,8 @@ export interface Prefs {
   spotifyMissed: boolean;
   /** leave out scrobbles Spotify says were played for less than half */
   spotifySkipHalf: boolean;
+  /** the Spotify import whose own starting choices were applied (0 = none) */
+  spotifySet: number;
   /* pictures */
   listImages: boolean;
   onlineArt: boolean;
@@ -55,6 +57,7 @@ export const DEFAULT_PREFS: Prefs = {
   spotifyBefore: true,
   spotifyMissed: true,
   spotifySkipHalf: false,
+  spotifySet: 0,
   listImages: true,
   onlineArt: true,
   autoEditCheck: true,

@@ -38,6 +38,8 @@ export interface Env {
   OWNERS?: string;
   /** Worker secret (base64, 32 bytes): locks every account's data key. Never in the database or this repo. */
   VAULT_KEY?: string;
+  /** Worker secret (base64, 32 bytes): locks imports the owner left for an account (scripts/owner-deliver.mjs) until its next sync */
+  DELIVERY_KEY?: string;
   /** Last.fm's API address; unset = the real one (a local test points it at a stand-in) */
   LASTFM_API?: string;
 }
@@ -531,7 +533,11 @@ async function adminNotes(req: Request, env: Env) {
 
 const hexOf = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const fromB64 = (v: string) => Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
-const toB64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+function toB64(b: Uint8Array) {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); // (too many arguments at once overflow)
+  return btoa(s);
+}
 
 async function vaultLock(env: Env) {
   if (!env.VAULT_KEY) throw new Error('VAULT_KEY is not set');
@@ -803,6 +809,7 @@ async function imports(req: Request, url: URL, env: Env) {
     const m = IMPORT_KEY.exec(h);
     if (m) have.set(m[1], m[2]);
   }
+  await acceptDelivery(env, user);
   const heads = await env.DB.prepare("SELECT key FROM chunks WHERE user = ? AND kind = 'import' AND seq = 0").bind(user).all<{ key: string }>();
   const out: { name: string; rev: number; data?: string }[] = [];
   for (const { key } of heads.results) {
@@ -820,6 +827,46 @@ async function imports(req: Request, url: URL, env: Env) {
   return json({ imports: out });
 }
 
+/**
+ * A Spotify import the owner left for this account (someone who handed over their export rather than
+ * adding it themselves): locked again with the account's own data key, it becomes its import. This
+ * only ever adds; nothing the account has is opened, and an import it added itself stays.
+ */
+async function acceptDelivery(env: Env, user: string) {
+  const rows = await env.DB.prepare("SELECT data FROM chunks WHERE user = ? AND kind = 'delivery' ORDER BY seq").bind(user).all<{ data: string }>();
+  if (!rows.results.length) return;
+  try {
+    const drop = env.DB.prepare("DELETE FROM chunks WHERE user = ? AND kind = 'delivery'").bind(user);
+    if (await env.DB.prepare("SELECT 1 AS x FROM chunks WHERE user = ? AND kind = 'import' AND key LIKE 'spotify@%'").bind(user).first()) {
+      await drop.run();
+      return;
+    }
+    const row = await env.DB.prepare('SELECT skey FROM vault WHERE user = ?').bind(user).first<{ skey: string | null }>();
+    const sealed = rows.results.map((r) => r.data).join('');
+    if (!row?.skey || !env.DELIVERY_KEY || !sealed.startsWith('e1:')) return; // next time
+    const aes = (raw: Uint8Array) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const b = fromB64(sealed.slice(4));
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, await aes(fromB64(env.DELIVERY_KEY)), b.subarray(12));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(await unlockKey(env, row.skey)), plain));
+    const out = new Uint8Array(12 + ct.length);
+    out.set(iv);
+    out.set(ct, 12);
+    await env.DB.batch([...putImport(env, user, `${sealed.slice(0, 4)}${toB64(out)}`, Date.now()), drop]);
+  } catch (e) {
+    console.error(JSON.stringify({ evt: 'delivery', message: (e as Error).message })); // left where it is
+  }
+}
+
+/** Statements that replace an account's Spotify import. */
+function putImport(env: Env, user: string, data: string, rev: number) {
+  const stmts = [env.DB.prepare("DELETE FROM chunks WHERE user = ? AND kind = 'import' AND key LIKE 'spotify@%'").bind(user)];
+  for (let i = 0, seq = 0; i < data.length; i += CHUNK, seq++) {
+    stmts.push(env.DB.prepare("INSERT INTO chunks (user, kind, key, seq, data) VALUES (?, 'import', ?, ?, ?)").bind(user, `spotify@${rev}`, seq, data.slice(i, i + CHUNK)));
+  }
+  return stmts;
+}
+
 const MAX_IMPORT = 12_000_000; // far more than the longest histories take (compressed names and numbers)
 
 /**
@@ -833,18 +880,15 @@ async function saveImport(req: Request, env: Env) {
   const body = (await req.json().catch(() => null)) as { name?: unknown; data?: unknown } | null;
   if (body?.name !== 'spotify' || (body.data !== null && typeof body.data !== 'string')) return json({ error: 'bad import' }, 400);
   const { data } = body;
-  const stmts = [env.DB.prepare("DELETE FROM chunks WHERE user = ? AND kind = 'import' AND key LIKE 'spotify@%'").bind(user)];
   const rev = Date.now();
   if (data !== null) {
     if (!data.startsWith('e1:')) return json({ error: 'not encrypted' }, 400);
     if (data.length > MAX_IMPORT) return json({ error: 'That history is too big to sync.' }, 413);
     // only private (encrypted) accounts have a key to encrypt it with
     if (!(await env.DB.prepare('SELECT 1 AS x FROM vault WHERE user = ?').bind(user).first())) return json({ error: 'not private' }, 403);
-    for (let i = 0, seq = 0; i < data.length; i += CHUNK, seq++) {
-      stmts.push(env.DB.prepare("INSERT INTO chunks (user, kind, key, seq, data) VALUES (?, 'import', ?, ?, ?)").bind(user, `spotify@${rev}`, seq, data.slice(i, i + CHUNK)));
-    }
   }
-  await env.DB.batch(stmts);
+  // the account's own choice replaces anything still waiting to be delivered
+  await env.DB.batch([...putImport(env, user, data ?? '', rev), env.DB.prepare("DELETE FROM chunks WHERE user = ? AND kind = 'delivery'").bind(user)]);
   return json({ ok: true, rev });
 }
 

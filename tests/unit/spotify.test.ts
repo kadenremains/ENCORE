@@ -6,9 +6,9 @@ import { play } from './helpers';
 import { readSpotify, type Stream } from '../../src/lib/spotify/read';
 import { matchSpotify, plainTitle, toImport } from '../../src/lib/spotify/match';
 import { parseImport, pushImports, removeSpotify, saveSpotify, spotifySummary, storedImports, withImports, withoutBarelyPlayed } from '../../src/lib/imports';
-import { loadDataKey, type DataKey } from '../../src/lib/crypto';
+import { loadDataKey, seal, type DataKey } from '../../src/lib/crypto';
 import { db, setMeta } from '../../src/lib/db';
-import { applyRemotePrefs } from '../../src/lib/prefs';
+import { applyRemotePrefs, getPrefs, setPrefs } from '../../src/lib/prefs';
 import { session, useCloud } from '../../src/lib/sync/state';
 import { syncNow } from '../../src/lib/sync/sync';
 
@@ -214,6 +214,19 @@ describe('a Spotify import in the stats and on the account', () => {
     await setMeta('syncedUser', 'somebody');
     await syncNow();
     expect(server.imports.size).toBe(0);
+  });
+
+  it('starts with the choices it was set up with, once', async () => {
+    const put = async () => server.imports.set('spotify', { rev: 7, data: await seal(JSON.stringify({ ...file(), choose: { before: true, missed: false, skipHalf: true } }), dk) });
+    await put();
+    await syncNow();
+    expect(getPrefs()).toMatchObject({ spotifyBefore: true, spotifyMissed: false, spotifySkipHalf: true, spotifySet: 7 });
+    // changed since: another download of the same import (a new device) leaves that alone
+    setPrefs({ spotifySkipHalf: false });
+    await db.meta.delete('import:spotify');
+    await syncNow();
+    expect(await spotifySummary()).not.toBeNull();
+    expect(getPrefs().spotifySkipHalf).toBe(false);
   });
 
   it('goes up again when the account started over with a new key', async () => {
